@@ -1,0 +1,38 @@
+window.addEventListener("DOMContentLoaded", () => {
+  const canvas = document.getElementById("game-canvas");
+
+  const ui = {
+    startOverlay: document.getElementById("overlay-start"),
+    winOverlay: document.getElementById("overlay-win"),
+    winSummary: document.getElementById("win-summary"),
+    playBtn: document.getElementById("btn-play"),
+    playAgainBtn: document.getElementById("btn-play-again"),
+    restartBtn: document.getElementById("btn-restart"),
+    muteBtn: document.getElementById("btn-mute"),
+    windText: document.getElementById("hud-wind"),
+    windBar: document.querySelector("#hud-wind-bar i"),
+    orbsText: document.getElementById("hud-orbs"),
+    sectorText: document.getElementById("hud-sector")
+  };
+
+  const game = new Aeolian.Game(canvas, ui);
+  window.__aeolianGame = game;
+
+  ui.playBtn.addEventListener("click", () => game.startPlay());
+  ui.playAgainBtn.addEventListener("click", () => game.restartAll());
+  ui.restartBtn.addEventListener("click", () => game.restartAll());
+  ui.muteBtn.addEventListener("click", () => {
+    game.audio.unlock();
+    const muted = game.audio.toggleMute();
+    ui.muteBtn.textContent = muted ? "Sound: Off" : "Sound: On";
+    canvas.focus();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "Enter" && game.state !== "playing") {
+      game.startPlay();
+    }
+  });
+
+  game.startLoop();
+});
