@@ -7,6 +7,7 @@ window.addEventListener("DOMContentLoaded", () => {
     winSummary: document.getElementById("win-summary"),
     playBtn: document.getElementById("btn-play"),
     playAgainBtn: document.getElementById("btn-play-again"),
+    menuBtn: document.getElementById("btn-menu"),
     restartBtn: document.getElementById("btn-restart"),
     muteBtn: document.getElementById("btn-mute"),
     windText: document.getElementById("hud-wind"),
@@ -25,6 +26,14 @@ window.addEventListener("DOMContentLoaded", () => {
   ui.playAgainBtn.addEventListener("click", (e) => {
     e.currentTarget.blur();
     game.restartAll();
+  });
+  ui.menuBtn.addEventListener("click", (e) => {
+    e.currentTarget.blur();
+    if (game.state === "title") {
+      game.startPlay();
+    } else {
+      game.openMenu();
+    }
   });
   ui.restartBtn.addEventListener("click", (e) => {
     e.currentTarget.blur();

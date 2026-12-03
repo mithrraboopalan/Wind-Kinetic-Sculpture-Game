@@ -40,15 +40,29 @@ Aeolian.Game = class Game {
       this.resetWorld();
     }
     this.state = "playing";
+    this.ui.playBtn.textContent = "Play";
     this.ui.startOverlay.classList.remove("visible");
     this.ui.winOverlay.classList.remove("visible");
     this.canvas.focus();
+  }
+
+  openMenu() {
+    if (this.state === "won") {
+      this.resetWorld();
+      this.ui.playBtn.textContent = "Play";
+    } else if (this.state === "playing") {
+      this.ui.playBtn.textContent = "Resume";
+    }
+    this.state = "title";
+    this.ui.winOverlay.classList.remove("visible");
+    this.ui.startOverlay.classList.add("visible");
   }
 
   restartAll() {
     this.audio.unlock();
     this.resetWorld();
     this.state = "playing";
+    this.ui.playBtn.textContent = "Play";
     this.ui.startOverlay.classList.remove("visible");
     this.ui.winOverlay.classList.remove("visible");
     this.canvas.focus();
@@ -77,6 +91,16 @@ Aeolian.Game = class Game {
   }
 
   update(dt) {
+    if (this.input.wasPressed("Escape")) {
+      if (this.state === "playing") {
+        this.openMenu();
+        return;
+      } else if (this.state === "title") {
+        this.startPlay();
+        return;
+      }
+    }
+
     if (this.input.wasPressed("KeyM")) {
       const muted = this.audio.toggleMute();
       this.ui.muteBtn.textContent = muted ? "Sound: Off" : "Sound: On";
