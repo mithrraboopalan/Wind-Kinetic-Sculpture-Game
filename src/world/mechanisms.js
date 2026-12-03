@@ -192,15 +192,16 @@ Aeolian.DriveBelt = class DriveBelt {
 
 /**
  * Spinning clockwork gear. Rideable when `solid` is true; also supports decorative background gears.
+ * Features smooth rotational inertia and clearly marked tooth-free "safe boarding gaps".
  */
 Aeolian.Gear = class Gear {
   constructor(cfg) {
     this.x = cfg.x;
     this.y = cfg.y;
     this.radius = cfg.radius || 70;
-    this.teeth = cfg.teeth || Math.max(10, Math.round(this.radius / 5.2));
+    this.teeth = cfg.teeth || Math.max(12, Math.round(this.radius / 4.2));
     this.toothDepth = cfg.toothDepth || 9;
-    this.baseSpeed = cfg.baseSpeed ?? 0.75; // rad/s
+    this.baseSpeed = cfg.baseSpeed ?? 1.55; // rad/s (faster, smoother rotation)
     this.direction = cfg.direction ?? 1;
     this.style = cfg.style || "brass";
     this.solid = cfg.solid !== false;
@@ -208,12 +209,33 @@ Aeolian.Gear = class Gear {
     this.angle = cfg.angle || 0;
     this.angularVel = this.baseSpeed * this.direction;
     this.spokes = cfg.spokes || 6;
+
+    // Safe boarding gaps carved into the gear rim
+    this.gapCount = cfg.gapCount ?? 2;
+    this.gapHalfAngle = cfg.gapHalfAngle ?? 0.42; // ~48 deg total safe arc per gap
   }
 
   update(dt, windStrength) {
     const power = this.linkedTurbine ? this.linkedTurbine.power : windStrength;
-    this.angularVel = this.baseSpeed * this.direction * Aeolian.Math.clamp(power, 0.35, 2.0);
+    const targetVel = this.baseSpeed * this.direction * Aeolian.Math.clamp(power, 0.55, 2.2);
+    this.angularVel = Aeolian.Math.lerp(this.angularVel, targetVel, Math.min(1, dt * 5.0));
     this.angle = Aeolian.Math.wrapAngle(this.angle + this.angularVel * dt);
+  }
+
+  /**
+   * Returns true if `worldAngle` falls inside one of this gear's safe boarding gaps.
+   */
+  isInBoardingGap(worldAngle) {
+    if (this.gapCount <= 0) return false;
+    const local = Aeolian.Math.wrapAngle(worldAngle - this.angle);
+    const step = Aeolian.Math.TAU / this.gapCount;
+    for (let i = 0; i < this.gapCount; i++) {
+      const center = i * step;
+      if (Math.abs(Aeolian.Math.angleDiff(local, center)) <= this.gapHalfAngle) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -225,9 +247,13 @@ Aeolian.Gear = class Gear {
     const effectiveR = this.radius + 3;
     if (Math.abs(dx) > effectiveR * 0.94) return null;
     const dy = Math.sqrt(Math.max(0, effectiveR * effectiveR - dx * dx));
+    const contactAngle = Math.atan2(-dy, dx);
+    const inSafeGap = this.isInBoardingGap(contactAngle);
+    const fullTangential = this.angularVel * dy;
+
     return {
-      y: this.y - dy,
-      tangentialVx: this.angularVel * effectiveR * (dy / effectiveR)
+      y: this.y - dy + (inSafeGap ? 2 : -1),
+      tangentialVx: inSafeGap ? fullTangential * 0.22 : fullTangential
     };
   }
 
@@ -235,41 +261,68 @@ Aeolian.Gear = class Gear {
     const pal = METAL_STYLES[this.style] || METAL_STYLES.brass;
     const outerR = this.radius + this.toothDepth;
     const rootR = this.radius - 2;
-    const innerR = this.radius * 0.68;
+    const innerR = this.radius * 0.66;
     const hubR = Math.max(13, this.radius * 0.22);
 
     ctx.save();
     ctx.translate(this.x, this.y);
     if (!this.solid) {
-      ctx.globalAlpha = 0.52;
+      ctx.globalAlpha = 0.5;
     }
+
+    ctx.save();
     ctx.rotate(this.angle);
 
-    // Gear teeth silhouette
-    ctx.fillStyle = pal.face;
+    // Subtle metallic radial gradient for smoother 3D depth
+    const faceGrad = ctx.createRadialGradient(0, 0, innerR * 0.7, 0, 0, outerR);
+    faceGrad.addColorStop(0, pal.rimDark);
+    faceGrad.addColorStop(0.55, pal.face);
+    faceGrad.addColorStop(1, pal.rim);
+
+    // Base continuous rim ring (forms the recessed floor of safe boarding gaps)
+    ctx.fillStyle = faceGrad;
     ctx.strokeStyle = pal.rimDark;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    const step = Aeolian.Math.TAU / this.teeth;
-    for (let i = 0; i < this.teeth; i++) {
-      const a0 = i * step;
-      const a1 = a0 + step * 0.18;
-      const a2 = a0 + step * 0.34;
-      const a3 = a0 + step * 0.62;
-      const a4 = a0 + step * 0.78;
-      if (i === 0) {
-        ctx.moveTo(Math.cos(a0) * rootR, Math.sin(a0) * rootR);
-      } else {
-        ctx.lineTo(Math.cos(a0) * rootR, Math.sin(a0) * rootR);
-      }
-      ctx.lineTo(Math.cos(a1) * rootR, Math.sin(a1) * rootR);
-      ctx.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
-      ctx.lineTo(Math.cos(a3) * outerR, Math.sin(a3) * outerR);
-      ctx.lineTo(Math.cos(a4) * rootR, Math.sin(a4) * rootR);
-    }
-    ctx.closePath();
+    ctx.arc(0, 0, rootR, 0, Aeolian.Math.TAU);
     ctx.fill();
     ctx.stroke();
+
+    // Smooth chamfered teeth drawn only outside safe boarding gaps
+    const step = Aeolian.Math.TAU / this.teeth;
+    const gapStep = this.gapCount > 0 ? Aeolian.Math.TAU / this.gapCount : 0;
+    const isTeethSuppressed = (toothAngle) => {
+      if (this.gapCount <= 0) return false;
+      for (let g = 0; g < this.gapCount; g++) {
+        const gCenter = g * gapStep;
+        if (Math.abs(Aeolian.Math.angleDiff(toothAngle, gCenter)) <= this.gapHalfAngle + step * 0.45) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    ctx.fillStyle = pal.face;
+    ctx.strokeStyle = pal.rimDark;
+    ctx.lineWidth = 1.8;
+    for (let i = 0; i < this.teeth; i++) {
+      const aMid = (i + 0.5) * step;
+      if (isTeethSuppressed(aMid)) continue;
+
+      const a0 = i * step + step * 0.14;
+      const a1 = i * step + step * 0.30;
+      const a2 = i * step + step * 0.70;
+      const a3 = i * step + step * 0.86;
+
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a0) * (rootR - 1), Math.sin(a0) * (rootR - 1));
+      ctx.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
+      ctx.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
+      ctx.lineTo(Math.cos(a3) * (rootR - 1), Math.sin(a3) * (rootR - 1));
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
 
     // Inner cutout ring (creating spoked wheel look)
     ctx.fillStyle = "#1a2531";
@@ -291,7 +344,7 @@ Aeolian.Gear = class Gear {
 
     // Outer bevel ring
     ctx.strokeStyle = pal.rim;
-    ctx.lineWidth = Math.max(4, this.radius * 0.08);
+    ctx.lineWidth = Math.max(4, this.radius * 0.075);
     ctx.beginPath();
     ctx.arc(0, 0, (rootR + innerR) * 0.5, 0, Aeolian.Math.TAU);
     ctx.stroke();
@@ -304,6 +357,69 @@ Aeolian.Gear = class Gear {
       ctx.beginPath();
       ctx.arc(Math.cos(sa) * rivetR, Math.sin(sa) * rivetR, 2.4, 0, Aeolian.Math.TAU);
       ctx.fill();
+    }
+
+    // Clearly marked "Safe Boarding Gap" zones
+    if (this.gapCount > 0) {
+      for (let g = 0; g < this.gapCount; g++) {
+        const gCenter = g * gapStep;
+        const gStart = gCenter - this.gapHalfAngle;
+        const gEnd = gCenter + this.gapHalfAngle;
+
+        // World angle of this gap center to brighten when aligned near top boarding zone (-PI/2)
+        const worldGapAngle = this.angle + gCenter;
+        const topAlignment = Math.max(0, 1 - Math.abs(Aeolian.Math.angleDiff(worldGapAngle, -Math.PI * 0.5)) / 0.85);
+
+        // Recessed cushioned safe pad arc
+        ctx.strokeStyle = "#162530";
+        ctx.lineWidth = 9;
+        ctx.lineCap = "butt";
+        ctx.beginPath();
+        ctx.arc(0, 0, rootR - 2, gStart, gEnd);
+        ctx.stroke();
+
+        // Luminous emerald-cyan boarding strip
+        ctx.strokeStyle = topAlignment > 0.25 ? "#6ee7b7" : "#34d399";
+        ctx.lineWidth = 4.5 + topAlignment * 2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(0, 0, rootR + 1, gStart + 0.05, gEnd - 0.05);
+        ctx.stroke();
+
+        // Dashed outer safety clearance halo
+        ctx.strokeStyle = `rgba(94, 234, 212, ${(0.45 + topAlignment * 0.45).toFixed(2)})`;
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, rootR + 7, gStart + 0.04, gEnd - 0.04);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Brass guard end-brackets flanking the safe boarding gap
+        for (const edgeA of [gStart, gEnd]) {
+          ctx.fillStyle = "#f2cf7e";
+          ctx.strokeStyle = "#3d2a0d";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(Math.cos(edgeA) * rootR, Math.sin(edgeA) * rootR, 4.2, 0, Aeolian.Math.TAU);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Inward boarding chevron marker at center of gap
+        if (this.solid) {
+          ctx.save();
+          ctx.rotate(gCenter);
+          ctx.fillStyle = topAlignment > 0.25 ? "#a7f3d0" : "#5eead4";
+          ctx.beginPath();
+          ctx.moveTo(rootR - 14, 0);
+          ctx.lineTo(rootR - 6, -5);
+          ctx.lineTo(rootR - 6, 5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+      }
     }
 
     // Center hub & axle
@@ -319,6 +435,17 @@ Aeolian.Gear = class Gear {
     ctx.beginPath();
     ctx.arc(0, 0, hubR * 0.42, 0, Aeolian.Math.TAU);
     ctx.fill();
+
+    ctx.restore();
+
+    // Soft top-of-gear boarding halo when a Safe Boarding Gap aligns at the top
+    if (this.solid && this.gapCount > 0 && this.isInBoardingGap(-Math.PI * 0.5)) {
+      ctx.strokeStyle = "rgba(110, 231, 183, 0.42)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, rootR + 10, -Math.PI * 0.5 - 0.38, -Math.PI * 0.5 + 0.38);
+      ctx.stroke();
+    }
 
     ctx.restore();
   }

@@ -60,8 +60,8 @@ Aeolian.Level = class Level {
 
     // Background decorative meshed gear train
     this.gears.push(
-      new Gear({ x: 255, y: 660, radius: 52, style: "slate", solid: false, direction: 1, linkedTurbine: turbine1 }),
-      new Gear({ x: 525, y: 740, radius: 56, style: "slate", solid: false, direction: 1, baseSpeed: 0.9 })
+      new Gear({ x: 255, y: 660, radius: 52, style: "slate", solid: false, direction: 1, baseSpeed: 1.45, linkedTurbine: turbine1 }),
+      new Gear({ x: 525, y: 740, radius: 56, style: "slate", solid: false, direction: 1, baseSpeed: 1.65 })
     );
 
     // Rideable spinning gears bridging the first chasm
@@ -71,7 +71,8 @@ Aeolian.Level = class Level {
       radius: 82,
       style: "brass",
       direction: 1,
-      baseSpeed: 0.72,
+      baseSpeed: 1.5,
+      angle: 0.4,
       linkedTurbine: turbine1
     });
     const g2 = new Gear({
@@ -80,7 +81,8 @@ Aeolian.Level = class Level {
       radius: 72,
       style: "copper",
       direction: -1,
-      baseSpeed: 0.82,
+      baseSpeed: 1.72,
+      angle: 1.55,
       linkedTurbine: turbine1
     });
     const g3 = new Gear({
@@ -89,7 +91,8 @@ Aeolian.Level = class Level {
       radius: 66,
       style: "brass",
       direction: 1,
-      baseSpeed: 0.88,
+      baseSpeed: 1.88,
+      angle: 2.3,
       linkedTurbine: turbine1
     });
     this.gears.push(g1, g2, g3);
@@ -241,7 +244,8 @@ Aeolian.Level = class Level {
         radius: 76,
         style: "copper",
         direction: 1,
-        baseSpeed: 0.82,
+        baseSpeed: 1.68,
+        angle: 0.8,
         linkedTurbine: turbine4
       }),
       new Gear({
@@ -250,7 +254,8 @@ Aeolian.Level = class Level {
         radius: 68,
         style: "brass",
         direction: -1,
-        baseSpeed: 0.9,
+        baseSpeed: 1.92,
+        angle: 1.9,
         linkedTurbine: turbine4
       })
     );
@@ -272,8 +277,8 @@ Aeolian.Level = class Level {
 
     // Background decorative gears around summit
     this.gears.push(
-      new Gear({ x: 4280, y: 295, radius: 64, style: "slate", solid: false, direction: 1, linkedTurbine: turbine4 }),
-      new Gear({ x: 4210, y: 315, radius: 38, style: "copper", solid: false, direction: -1, linkedTurbine: turbine4 })
+      new Gear({ x: 4280, y: 295, radius: 64, style: "slate", solid: false, direction: 1, baseSpeed: 1.45, linkedTurbine: turbine4 }),
+      new Gear({ x: 4210, y: 315, radius: 38, style: "copper", solid: false, direction: -1, baseSpeed: 1.9, linkedTurbine: turbine4 })
     );
 
     // =========================================================================
@@ -304,7 +309,7 @@ Aeolian.Level = class Level {
     }));
 
     this.signs = [
-      { x: 185, y: 690, text: "Ride spinning gears" },
+      { x: 185, y: 690, text: "Board gears at green gaps" },
       { x: 1200, y: 635, text: "Press E to surge turbines" },
       { x: 2330, y: 565, text: "Hold Space in updrafts" }
     ];
