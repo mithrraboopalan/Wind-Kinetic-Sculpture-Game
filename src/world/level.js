@@ -217,7 +217,7 @@ Aeolian.Level = class Level {
     // =========================================================================
     // SECTOR 4: SANCTUARY SUMMIT (x: 3380 .. 4500)
     // =========================================================================
-    const turbine4 = new WindTurbine({ x: 3820, y: 215, radius: 86, mastHeight: 185 });
+    const turbine4 = new WindTurbine({ x: 3768, y: 215, radius: 86, mastHeight: 195 });
     this.turbines.push(turbine4);
 
     // Crosswind stream + tailwind conveyor
@@ -289,7 +289,7 @@ Aeolian.Level = class Level {
       [445, 570],
       [780, 545],
       [1275, 575],
-      [1845, 465],
+      [1820, 465],
       [2450, 270],
       [2938, 275],
       [3610, 315],

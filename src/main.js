@@ -18,10 +18,20 @@ window.addEventListener("DOMContentLoaded", () => {
   const game = new Aeolian.Game(canvas, ui);
   window.__aeolianGame = game;
 
-  ui.playBtn.addEventListener("click", () => game.startPlay());
-  ui.playAgainBtn.addEventListener("click", () => game.restartAll());
-  ui.restartBtn.addEventListener("click", () => game.restartAll());
-  ui.muteBtn.addEventListener("click", () => {
+  ui.playBtn.addEventListener("click", (e) => {
+    e.currentTarget.blur();
+    game.startPlay();
+  });
+  ui.playAgainBtn.addEventListener("click", (e) => {
+    e.currentTarget.blur();
+    game.restartAll();
+  });
+  ui.restartBtn.addEventListener("click", (e) => {
+    e.currentTarget.blur();
+    game.restartAll();
+  });
+  ui.muteBtn.addEventListener("click", (e) => {
+    e.currentTarget.blur();
     game.audio.unlock();
     const muted = game.audio.toggleMute();
     ui.muteBtn.textContent = muted ? "Sound: Off" : "Sound: On";

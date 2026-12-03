@@ -12,6 +12,8 @@ Aeolian.Player = class Player {
 
     this.onGround = false;
     this.gliding = false;
+    this.wasInUpdraft = false;
+    this.airTime = 0;
     this.coyoteTimer = 0;
     this.jumpBuffer = 0;
     this.surfaceCarryVx = 0;
@@ -44,6 +46,8 @@ Aeolian.Player = class Player {
     this.vy = 0;
     this.onGround = false;
     this.gliding = false;
+    this.wasInUpdraft = false;
+    this.airTime = 0;
     this.coyoteTimer = 0;
     this.jumpBuffer = 0;
     this.surfaceCarryVx = 0;
@@ -141,9 +145,12 @@ Aeolian.Player = class Player {
       audio.playJump();
     }
 
-    // Wind-Sail Glide while holding jump in mid-air
-    const wantsGlide = !this.onGround && input.jumpHeld && this.vy > -40;
-    this.gliding = wantsGlide;
+    // Wind-Sail Glide while holding jump in mid-air (latched so updraft lift won't flicker it off)
+    if (this.onGround || !input.jumpHeld) {
+      this.gliding = false;
+    } else if (this.vy > -40 || this.wasInUpdraft) {
+      this.gliding = true;
+    }
 
     // Gravity
     const gravity = this.gliding ? 320 : 1320;
@@ -160,6 +167,7 @@ Aeolian.Player = class Player {
         if (stream.dirY < -0.2) inUpdraft = true;
       }
     }
+    this.wasInUpdraft = inUpdraft;
 
     if (this.gliding && !inUpdraft) {
       this.vy = Math.min(this.vy, 118);
@@ -200,9 +208,10 @@ Aeolian.Player = class Player {
     let bestCarryVx = 0;
     let bestLift = null;
 
+    const snapDown = prevGround && this.vy >= 0 ? 12 : 2;
     const considerFloor = (surfaceY, carryVx, liftRef = null, tolerance = 14) => {
       if (this.vy < -20) return;
-      if (prevBottom <= surfaceY + tolerance && this.bottom >= surfaceY - 2) {
+      if (prevBottom <= surfaceY + tolerance && this.bottom >= surfaceY - snapDown) {
         if (surfaceY < bestFloorY) {
           bestFloorY = surfaceY;
           bestCarryVx = carryVx;
@@ -260,11 +269,14 @@ Aeolian.Player = class Player {
       this.onGround = true;
       this.surfaceCarryVx = bestCarryVx;
       this.standingLift = bestLift;
-      if (!prevGround) {
+      if (!prevGround && this.airTime > 0.08) {
         this.squashX = 1.18;
         this.squashY = 0.84;
         audio.playLand();
       }
+      this.airTime = 0;
+    } else {
+      this.airTime += dt;
     }
 
     // Visual animations
