@@ -71,6 +71,13 @@ Aeolian.Audio = class SoundEngine {
     this._tone(630, 0.24, "triangle", 0.1, 980);
   }
 
+  playShutterFlash() {
+    // Crisp mechanical shutter click + luminous stroboscope chime
+    this._tone(180, 0.05, "square", 0.11, 95);
+    this._tone(740, 0.16, "sine", 0.18, 1320);
+    setTimeout(() => this._tone(1046.5, 0.2, "triangle", 0.12, 1480), 35);
+  }
+
   playOrb(count = 1) {
     const base = 520 + (count % 5) * 65;
     this._tone(base, 0.18, "sine", 0.2, base * 1.25);

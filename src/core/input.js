@@ -1,10 +1,11 @@
 window.Aeolian = window.Aeolian || {};
 
 Aeolian.Input = class InputManager {
-  constructor(target = window) {
+  constructor(target = window, canvas = null) {
     this.down = new Set();
     this.justPressed = new Set();
     this.justReleased = new Set();
+    this.tapTriggered = false;
 
     const preventKeys = new Set([
       "ArrowUp",
@@ -33,11 +34,20 @@ Aeolian.Input = class InputManager {
       this.down.clear();
       this.justPressed.clear();
       this.justReleased.clear();
+      this.tapTriggered = false;
+    };
+
+    this._onPointerDown = (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      this.tapTriggered = true;
     };
 
     target.addEventListener("keydown", this._onKeyDown);
     target.addEventListener("keyup", this._onKeyUp);
     window.addEventListener("blur", this._onBlur);
+    if (canvas) {
+      canvas.addEventListener("pointerdown", this._onPointerDown);
+    }
   }
 
   isDown(...codes) {
@@ -62,6 +72,10 @@ Aeolian.Input = class InputManager {
     return this.wasPressed("Space", "KeyW", "ArrowUp");
   }
 
+  get flashPressed() {
+    return this.wasPressed("Space") || this.tapTriggered;
+  }
+
   get pulsePressed() {
     return this.wasPressed("KeyE", "ShiftLeft", "ShiftRight");
   }
@@ -69,5 +83,6 @@ Aeolian.Input = class InputManager {
   endFrame() {
     this.justPressed.clear();
     this.justReleased.clear();
+    this.tapTriggered = false;
   }
 };
