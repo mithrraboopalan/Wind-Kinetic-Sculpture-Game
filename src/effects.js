@@ -1,0 +1,88 @@
+// Visual effects: particle bursts, confetti and screen shake
+(function () {
+    const gameCanvas = document.querySelector('canvas');
+    if (!gameCanvas) return;
+
+    const fx = document.createElement('canvas');
+    const ctx = fx.getContext('2d');
+    fx.style.cssText = 'position:absolute;pointer-events:none;z-index:17;';
+    gameCanvas.parentNode.appendChild(fx);
+    function sync() {
+        const r = gameCanvas.getBoundingClientRect();
+        fx.width = gameCanvas.width; fx.height = gameCanvas.height;
+        fx.style.left = (r.left + window.scrollX) + 'px';
+        fx.style.top = (r.top + window.scrollY) + 'px';
+        fx.style.width = r.width + 'px'; fx.style.height = r.height + 'px';
+    }
+    sync(); window.addEventListener('resize', sync);
+
+    const parts = [];
+    let shake = 0, shakeMax = 0;
+
+    function burst(x, y, n, colors, speed, life, gravity) {
+        for (let i = 0; i < n; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const s = speed * (0.3 + Math.random() * 0.7);
+            parts.push({
+                x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+                life: life * (0.6 + Math.random() * 0.6), max: life,
+                size: 2 + Math.random() * 3, g: gravity || 0,
+                color: colors[Math.floor(Math.random() * colors.length)]
+            });
+        }
+    }
+    function addShake(amount) { shake = Math.max(shake, amount); shakeMax = Math.max(shakeMax, amount); }
+
+    window.addEventListener('gearfrozen', (e) => {
+        const m = e.detail && e.detail.mechanism; if (!m) return;
+        burst(m.x, m.y, 36, ['#bff6ff', '#7cf0ff', '#ffffff'], 220, 0.7, 0);
+    });
+    window.addEventListener('passengersboarded', (e) => {
+        const m = e.detail && e.detail.mechanism; if (!m) return;
+        burst(m.x, m.y, 26, ['#ffd166', '#fff3b0', '#7CFC9A'], 180, 0.9, 120);
+    });
+    window.addEventListener('gearmiss', (e) => {
+        const m = e.detail && e.detail.mechanism;
+        if (m) burst(m.x, m.y, 24, ['#ff6b6b', '#ff9e9e', '#c0392b'], 200, 0.7, 60);
+        addShake(10);
+    });
+    window.addEventListener('conveyorsreversed', () => addShake(5));
+    window.addEventListener('gameover', () => addShake(16));
+    window.addEventListener('levelcomplete', () => {
+        for (let i = 0; i < 8; i++) {
+            burst(fx.width * (0.1 + Math.random() * 0.8), fx.height * (0.15 + Math.random() * 0.3), 14,
+                ['#ff6b6b', '#ffd166', '#7CFC9A', '#6ec6ff', '#c792ea'], 240, 1.4, 220);
+        }
+    });
+
+    function shakeTargets() { return gameCanvas.parentNode.querySelectorAll('canvas'); }
+
+    let last = performance.now();
+    function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000); last = now;
+        ctx.clearRect(0, 0, fx.width, fx.height);
+
+        for (let i = parts.length - 1; i >= 0; i--) {
+            const p = parts[i];
+            p.life -= dt;
+            if (p.life <= 0) { parts.splice(i, 1); continue; }
+            p.vy += p.g * dt;
+            p.vx *= (1 - 1.5 * dt); p.vy *= (1 - 1.5 * dt);
+            p.x += p.vx * dt; p.y += p.vy * dt;
+            ctx.globalAlpha = Math.max(0, p.life / p.max);
+            ctx.fillStyle = p.color;
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.size * ctx.globalAlpha + 0.5, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // screen shake: move every canvas a few pixels, fading out
+        if (shake > 0) {
+            shake = Math.max(0, shake - dt * 40);
+            const dx = (Math.random() * 2 - 1) * shake, dy = (Math.random() * 2 - 1) * shake;
+            shakeTargets().forEach(c => { c.style.transform = 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px)'; });
+            if (shake === 0) { shakeMax = 0; shakeTargets().forEach(c => { c.style.transform = ''; }); }
+        }
+        requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+})();
