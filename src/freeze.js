@@ -44,7 +44,7 @@
     const aKey = pick(m, ANGLE_KEYS), sKey = pick(m, SPEED_KEYS), gKey = pick(m, GAP_KEYS);
     console.log('freeze.js mechanism keys:', Object.keys(m), { aKey, sKey, gKey });
 
-    if (!isAligned(m, aKey, gKey)) { popup(m.x, m.y - 50, 'MISS', '#ff6b6b'); return; }
+    if (!isAligned(m, aKey, gKey)) { popup(m.x, m.y - 50, 'MISS', '#ff6b6b'); window.dispatchEvent(new CustomEvent('gearmiss', { detail: { mechanism: m } })); return; }
 
     frozen.add(m);
     m.frozen = true;
@@ -87,3 +87,4 @@
   }
   requestAnimationFrame(loop);
 })();
+
