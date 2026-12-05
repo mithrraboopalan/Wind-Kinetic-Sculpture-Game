@@ -16,7 +16,7 @@
   }
   sync(); window.addEventListener('resize', sync);
 
-  const BELT_COUNT = 3, BELT_H = 22, GAP = 14, SPEED = 60;   // SPEED in pixels per second
+  const BELT_COUNT = 3, BELT_H = 22, GAP = 14, SPEED = 60; function BS() { return window.levelTuning ? window.levelTuning.beltSpeed : 1; }   // SPEED in pixels per second
   const belts = [];
   function layout() {
     belts.length = 0;
@@ -46,7 +46,7 @@
     ctx.clearRect(0, 0, fx.width, fx.height);
 
     for (const b of belts) {
-      b.offset = (b.offset + b.dir * SPEED * dt) % 40;
+      b.offset = (b.offset + b.dir * SPEED * BS() * dt) % 40;
 
       // spawn passengers at the belt's entry end
       b.spawnTimer -= dt;
@@ -54,7 +54,7 @@
         b.passengers.push({ x: b.dir > 0 ? b.x + 8 : b.x + b.w - 8 });
         b.spawnTimer = 1.6 + Math.random() * 1.4;
       }
-      for (const p of b.passengers) p.x += b.dir * SPEED * dt;
+      for (const p of b.passengers) p.x += b.dir * SPEED * BS() * dt;
       b.passengers = b.passengers.filter(p => p.x > b.x && p.x < b.x + b.w);
 
       ctx.fillStyle = 'rgba(40,48,62,0.9)';

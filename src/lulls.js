@@ -1,4 +1,4 @@
-// Gust lulls: wind drops, a warning shows first, then gears stall for a few seconds
+﻿// Gust lulls: wind drops, a warning shows first, then gears stall for a few seconds
 (function () {
     const gameCanvas = document.querySelector('canvas');
     if (!gameCanvas) return;
@@ -19,13 +19,13 @@
     const ANGLE_KEYS = ['angle', 'rotation', 'rot', 'theta'];
     function pick(o, keys) { for (const k of keys) if (typeof o[k] === 'number') return k; return null; }
     function wrap(a) { a = (a + Math.PI) % (Math.PI * 2); if (a < 0) a += Math.PI * 2; return a - Math.PI; }
-    function rand(a, b) { return a + Math.random() * (b - a); }
+    function rand(a, b) { return a + Math.random() * (b - a); } function LT() { return window.levelTuning || { blow: 1, lull: 1, warn: 1, gear: 1 }; }
     function getMechanisms() {
         return window.mechanisms || (window.game && window.game.mechanisms) || [];
     }
 
     // phases: blow -> warning -> lull -> recover -> blow ...
-    const S = { phase: 'blow', t: 0, dur: rand(6, 10), wind: 1, clock: 0 };
+    const S = { phase: 'blow', t: 0, dur: rand(6, 10) * LT().blow, wind: 1, clock: 0 };
     function setPhase(p, dur) {
         S.phase = p; S.t = 0; S.dur = dur;
         if (p === 'lull') window.dispatchEvent(new CustomEvent('gustlull', { detail: { start: true } }));
@@ -50,21 +50,21 @@
         let target = 1;
         if (S.phase === 'blow') {
             target = 0.85 + 0.15 * Math.sin(S.clock * 0.9);
-            if (S.t >= S.dur) setPhase('warning', 1.6);
+            if (S.t >= S.dur) setPhase('warning', 1.6 * LT().warn);
         } else if (S.phase === 'warning') {
             target = 0.5 + 0.2 * Math.sin(S.clock * 10);      // flickering wind
-            if (S.t >= S.dur) setPhase('lull', rand(2.5, 3.5));
+            if (S.t >= S.dur) setPhase('lull', rand(2.5, 3.5) * LT().lull);
         } else if (S.phase === 'lull') {
             target = 0.04;
             if (S.t >= S.dur) setPhase('recover', 1.0);
         } else {
             target = 1;
-            if (S.t >= S.dur) setPhase('blow', rand(6, 10));
+            if (S.t >= S.dur) setPhase('blow', rand(6, 10) * LT().blow);
         }
         S.wind += (target - S.wind) * Math.min(1, dt * 4);
 
         // slow gears down while the wind is weak (frozen gears are left to freeze.js)
-        const factor = S.phase === 'blow' ? 1 : Math.max(0.03, Math.min(1, S.wind));
+        const G = LT().gear; const factor = S.phase === 'blow' ? G : Math.max(0.03, Math.min(1, S.wind)) * G;
         for (const m of getMechanisms()) {
             const k = pick(m, ANGLE_KEYS);
             if (!k) { if (!warned) { console.warn('lulls.js: no angle field on mechanisms'); warned = true; } continue; }
