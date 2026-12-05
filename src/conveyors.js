@@ -50,3 +50,36 @@
 
       // spawn passengers at the belt's entry end
       b.spawnTimer -= dt;
+      if (b.spawnTimer <= 0 && b.passengers.length < 6) {
+        b.passengers.push({ x: b.dir > 0 ? b.x + 8 : b.x + b.w - 8 });
+        b.spawnTimer = 1.6 + Math.random() * 1.4;
+      }
+      for (const p of b.passengers) p.x += b.dir * SPEED * dt;
+      b.passengers = b.passengers.filter(p => p.x > b.x && p.x < b.x + b.w);
+
+      ctx.fillStyle = 'rgba(40,48,62,0.9)';
+      ctx.fillRect(b.x, b.y, b.w, BELT_H);
+      ctx.strokeStyle = '#59657a'; ctx.lineWidth = 2;
+      ctx.strokeRect(b.x, b.y, b.w, BELT_H);
+
+      ctx.save();
+      ctx.beginPath(); ctx.rect(b.x, b.y, b.w, BELT_H); ctx.clip();
+      ctx.strokeStyle = '#9fb3d1'; ctx.lineWidth = 2;
+      for (let ax = b.x - 40 + b.offset; ax < b.x + b.w + 40; ax += 40) {
+        const mid = b.y + BELT_H / 2, s = 6 * b.dir;
+        ctx.beginPath();
+        ctx.moveTo(ax - s, mid - 6); ctx.lineTo(ax + s, mid); ctx.lineTo(ax - s, mid + 6);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.fillStyle = '#ffd166';
+      for (const p of b.passengers) {
+        ctx.beginPath(); ctx.arc(p.x, b.y - 6, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillRect(p.x - 4, b.y - 2, 8, 4);
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
