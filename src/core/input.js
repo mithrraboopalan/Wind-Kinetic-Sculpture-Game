@@ -16,7 +16,7 @@ Aeolian.Input = class InputManager {
     ]);
 
     this._onKeyDown = (e) => {
-      if (preventKeys.has(e.code)) {
+      if (preventKeys.has(e.code) && window.gameState === "playing") {
         e.preventDefault();
       }
       if (!e.repeat && !this.down.has(e.code)) {

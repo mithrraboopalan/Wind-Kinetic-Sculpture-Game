@@ -5,14 +5,10 @@
 
     const fx = document.createElement('canvas');
     const ctx = fx.getContext('2d');
-    fx.style.cssText = 'position:absolute;pointer-events:none;z-index:17;';
+    fx.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:17;';
     gameCanvas.parentNode.appendChild(fx);
     function sync() {
-        const r = gameCanvas.getBoundingClientRect();
         fx.width = gameCanvas.width; fx.height = gameCanvas.height;
-        fx.style.left = (r.left + window.scrollX) + 'px';
-        fx.style.top = (r.top + window.scrollY) + 'px';
-        fx.style.width = r.width + 'px'; fx.style.height = r.height + 'px';
     }
     sync(); window.addEventListener('resize', sync);
 
@@ -45,6 +41,9 @@
         const m = e.detail && e.detail.mechanism;
         if (m) burst(m.x, m.y, 24, ['#ff6b6b', '#ff9e9e', '#c0392b'], 200, 0.7, 60);
         addShake(10);
+    });
+    window.addEventListener('playerout', () => {
+        addShake(11);
     });
     window.addEventListener('conveyorsreversed', () => addShake(5));
     window.addEventListener('gameover', () => addShake(16));

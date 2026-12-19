@@ -5,14 +5,10 @@
 
     const fx = document.createElement('canvas');
     const ctx = fx.getContext('2d');
-    fx.style.cssText = 'position:absolute;pointer-events:none;z-index:12;';
+    fx.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:12;display:none;';
     gameCanvas.parentNode.appendChild(fx);
     function sync() {
-        const r = gameCanvas.getBoundingClientRect();
         fx.width = gameCanvas.width; fx.height = gameCanvas.height;
-        fx.style.left = (r.left + window.scrollX) + 'px';
-        fx.style.top = (r.top + window.scrollY) + 'px';
-        fx.style.width = r.width + 'px'; fx.style.height = r.height + 'px';
     }
     sync(); window.addEventListener('resize', sync);
 
@@ -21,6 +17,7 @@
     let banner = 0;         // seconds left to show "REVERSE!"
 
     window.addEventListener('shutterflash', () => {
+        if (window.gameState !== 'playing') return;
         total++;
         count++;
         if (count >= 3) {
@@ -37,6 +34,17 @@
     let last = performance.now();
     function loop(now) {
         const dt = Math.min(0.05, (now - last) / 1000); last = now;
+
+        if (window.gameState !== 'playing') {
+            if (fx.style.display !== 'none') {
+                ctx.clearRect(0, 0, fx.width, fx.height);
+                fx.style.display = 'none';
+            }
+            requestAnimationFrame(loop);
+            return;
+        }
+        if (fx.style.display !== 'block') fx.style.display = 'block';
+
         if (banner > 0) banner -= dt;
 
         ctx.clearRect(0, 0, fx.width, fx.height);

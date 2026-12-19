@@ -26,6 +26,8 @@ Aeolian.Player = class Player {
 
     this.pulseCooldown = 0;
     this.pulseRing = null; // { x, y, r, maxR, alpha }
+    this.invulnTimer = 0;
+    this.crushed = false;
 
     // Multi-segment trailing scarf
     this.scarf = Array.from({ length: 6 }, () => ({ x: x + 14, y: y + 14 }));
@@ -52,6 +54,7 @@ Aeolian.Player = class Player {
     this.jumpBuffer = 0;
     this.surfaceCarryVx = 0;
     this.standingLift = null;
+    this.crushed = false;
     for (const node of this.scarf) {
       node.x = this.centerX;
       node.y = this.y + 14;
@@ -91,6 +94,10 @@ Aeolian.Player = class Player {
     if (this.pulseCooldown > 0) {
       this.pulseCooldown = Math.max(0, this.pulseCooldown - dt);
     }
+    if (this.invulnTimer > 0) {
+      this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+    }
+    this.crushed = false;
     if (this.pulseRing) {
       this.pulseRing.r += 560 * dt;
       this.pulseRing.alpha = 1 - this.pulseRing.r / this.pulseRing.maxR;
@@ -279,6 +286,25 @@ Aeolian.Player = class Player {
       this.airTime += dt;
     }
 
+    // Crush detection: pinned deeply inside a solid platform
+    for (const p of level.platforms) {
+      if (
+        Aeolian.Math.aabbOverlap(
+          this.x + 6,
+          this.y + 8,
+          this.width - 12,
+          this.height - 14,
+          p.x,
+          p.y,
+          p.width,
+          p.height
+        )
+      ) {
+        this.crushed = true;
+        break;
+      }
+    }
+
     // Visual animations
     this.squashX = Aeolian.Math.lerp(this.squashX, 1, Math.min(1, dt * 14));
     this.squashY = Aeolian.Math.lerp(this.squashY, 1, Math.min(1, dt * 14));
@@ -326,6 +352,11 @@ Aeolian.Player = class Player {
     }
 
     ctx.save();
+
+    // Blink during post-respawn invulnerability
+    if (this.invulnTimer > 0 && Math.floor(this.invulnTimer * 14) % 2 === 0) {
+      ctx.globalAlpha = 0.28;
+    }
 
     // Flowing scarf behind character
     ctx.lineCap = "round";

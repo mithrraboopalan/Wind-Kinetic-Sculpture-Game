@@ -51,6 +51,7 @@
     }
 
     const SFX = {
+        setMuted(m) { muted = Boolean(m); },
         flash() { tone(1200, 0.12, 'square', 0.25, 500); },
         freeze() { tone(660, 0.18, 'sine', 0.5); tone(990, 0.28, 'sine', 0.5, null, 0.09); },
         miss() { tone(180, 0.30, 'sawtooth', 0.35, 90); },
@@ -67,6 +68,7 @@
     window.addEventListener('shutterflash', () => SFX.flash());
     window.addEventListener('gearfrozen', () => SFX.freeze());
     window.addEventListener('gearmiss', () => SFX.miss());
+    window.addEventListener('playerout', () => SFX.miss());
     window.addEventListener('passengersboarded', () => SFX.board());
     window.addEventListener('conveyorsreversed', () => SFX.reverse());
     window.addEventListener('gustlull', (e) => {
@@ -75,15 +77,4 @@
     window.addEventListener('levelstart', () => SFX.levelStart());
     window.addEventListener('levelcomplete', () => SFX.levelDone());
     window.addEventListener('gameover', () => SFX.gameOver());
-
-    // mute toggle
-    const tag = document.createElement('div');
-    tag.style.cssText = 'position:fixed;right:10px;bottom:8px;z-index:30;font:bold 12px sans-serif;' +
-        'color:#cdd6e4;background:rgba(14,18,28,0.72);padding:3px 9px;border-radius:8px;' +
-        'border:1px solid rgba(120,140,170,0.45);pointer-events:none;';
-    function label() { tag.textContent = 'Sound: ' + (muted ? 'OFF' : 'ON') + '  (M)'; }
-    label(); document.body.appendChild(tag);
-    window.addEventListener('keydown', (e) => {
-        if (e.code === 'KeyM') { muted = !muted; label(); }
-    });
 })();

@@ -1,4 +1,4 @@
-﻿// Shutter disc flash: Space / tap flashes toward nearest stroboscope mechanism
+// Shutter disc flash: Space / tap flashes toward nearest stroboscope mechanism
 (function () {
   const gameCanvas = document.querySelector('canvas');
   if (!gameCanvas) { console.warn('flash.js: no canvas found'); return; }
@@ -6,20 +6,20 @@
   // transparent overlay canvas drawn above the game
   const fx = document.createElement('canvas');
   const ctx = fx.getContext('2d');
-  fx.style.cssText = 'position:absolute;pointer-events:none;z-index:10;';
+  fx.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:10;display:none;';
   gameCanvas.parentNode.appendChild(fx);
   function sync() {
-    const r = gameCanvas.getBoundingClientRect();
     fx.width = gameCanvas.width; fx.height = gameCanvas.height;
-    fx.style.left = (r.left + window.scrollX) + 'px';
-    fx.style.top = (r.top + window.scrollY) + 'px';
-    fx.style.width = r.width + 'px'; fx.style.height = r.height + 'px';
   }
   sync(); window.addEventListener('resize', sync);
 
   const flash = { active: false, t: 0, duration: 0.25, cooldown: 0.8, cooldownLeft: 0, target: null, ox: 0, oy: 0 };
 
   function getPlayer() {
+    const g = window.__aeolianGame;
+    if (g && g.player) {
+      return { x: g.player.centerX - g.camX, y: g.player.y + g.player.height * 0.5 - g.camY };
+    }
     return window.player || { x: gameCanvas.width / 2, y: gameCanvas.height - 40 };
   }
   function getMechanisms() {
@@ -35,6 +35,7 @@
   }
 
   function trigger() {
+    if (window.gameState !== 'playing') return;
     if (flash.active || flash.cooldownLeft > 0) return;
     const p = getPlayer();
     flash.target = nearest(p.x, p.y);
@@ -44,13 +45,27 @@
   }
 
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'Space') { e.preventDefault(); trigger(); }
+    if (window.gameState === 'playing' && e.code === 'Space' && !e.repeat) {
+      e.preventDefault();
+      trigger();
+    }
   });
   gameCanvas.addEventListener('pointerdown', trigger);
 
   let last = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
+
+    if (window.gameState !== 'playing') {
+      if (fx.style.display !== 'none') {
+        ctx.clearRect(0, 0, fx.width, fx.height);
+        fx.style.display = 'none';
+      }
+      requestAnimationFrame(loop);
+      return;
+    }
+    if (fx.style.display !== 'block') fx.style.display = 'block';
+
     if (flash.cooldownLeft > 0) flash.cooldownLeft = Math.max(0, flash.cooldownLeft - dt);
     if (flash.active) { flash.t += dt / flash.duration; if (flash.t >= 1) flash.active = false; }
 

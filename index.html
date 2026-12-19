@@ -1,9 +1,9 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Aeolian Foundry - Kinetic Wind Sculptures</title>
+  <title>Aeolian Foundry &mdash; Kinetic Wind Sculptures</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -42,39 +42,103 @@
 
     <main class="game-frame-wrap">
       <div class="game-frame">
-        <canvas id="game-canvas" width="1280" height="720" tabindex="0"></canvas>
+        <div class="canvas-stage">
+          <canvas id="game-canvas" width="1280" height="720" tabindex="0"></canvas>
+        </div>
 
-        <!-- Start Menu Overlay -->
-        <section id="overlay-start" class="overlay visible" aria-label="Start menu">
-          <div class="overlay-card">
-            <div class="eyebrow">Kinetic Wind-Sculpture Platformer</div>
-            <h2>Aeolian Foundry</h2>
+        <!-- Start / Pause Menu Overlay -->
+        <section id="overlay-start" class="overlay visible" aria-label="Start and Pause menu">
+          <div class="overlay-card menu-card">
+            <header class="menu-header">
+              <h2>Aeolian Foundry</h2>
+              <p class="menu-subtitle">Kinetic Wind-Sculpture Platformer</p>
+            </header>
+
             <p class="lead">
-              Reach the Sanctuary Beacon at the summit by riding spinning gears,
-              wind-driven conveyors, rotating shutter discs, and surging updrafts.
+              Board the spinning gears at the green safe gaps and reach the summit.
+              Collect all orbs and carry passengers across each level.
             </p>
+
             <div class="how-to-play">
               <h3>How to Play</h3>
-              <div class="controls-grid">
-                <div><kbd>A</kbd> <kbd>D</kbd> / <kbd>&larr;</kbd> <kbd>&rarr;</kbd><span>Move left &amp; right</span></div>
-                <div><kbd>Space</kbd> / <kbd>W</kbd><span>Jump (hold in air to glide)</span></div>
-                <div><kbd>E</kbd> / <kbd>Shift</kbd><span>Wind Pulse to spin turbines</span></div>
-                <div><kbd>R</kbd> / <kbd>Esc</kbd><span>Reset checkpoint / Menu</span></div>
+              <ul class="controls-list">
+                <li>
+                  <span class="key-combo"><kbd>A</kbd> / <kbd>D</kbd> or <kbd>&larr;</kbd> <kbd>&rarr;</kbd></span>
+                  <span class="key-desc">Move left and right</span>
+                </li>
+                <li>
+                  <span class="key-combo"><kbd>Space</kbd> / <kbd>W</kbd></span>
+                  <span class="key-desc">Jump (hold in the air to wind-sail glide)</span>
+                </li>
+                <li>
+                  <span class="key-combo"><kbd>Space</kbd> / <kbd>Tap</kbd> near a gear mechanism</span>
+                  <span class="key-desc">Flash the shutter disc to freeze a fast-spinning gear so you can board at the green gap</span>
+                </li>
+                <li>
+                  <span class="key-combo"><kbd>E</kbd> / <kbd>Shift</kbd></span>
+                  <span class="key-desc">Gust Pulse to spin the turbines and boost wind</span>
+                </li>
+                <li>
+                  <span class="key-combo"><kbd>R</kbd></span>
+                  <span class="key-desc">Reset to last checkpoint</span>
+                </li>
+                <li>
+                  <span class="key-combo"><kbd>Esc</kbd> / <kbd>Menu</kbd></span>
+                  <span class="key-desc">Pause or open menu</span>
+                </li>
+              </ul>
+            </div>
+
+            <div class="tips-box">
+              <span class="tips-label">Tips:</span>
+              Gears spin too fast to board until you flash them. Watch the wind meter,
+              because gust lulls stall the turbines. Every third flash reverses the nearby
+              conveyors. You have 3 hearts, so don't fall.
+            </div>
+
+            <div class="overlay-actions">
+              <button id="btn-play" class="primary-btn" type="button">Start Game</button>
+              <button id="btn-menu-restart" class="secondary-btn" type="button">Restart Level</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Game Over Overlay -->
+        <section id="overlay-gameover" class="overlay" aria-label="Game Over screen">
+          <div class="overlay-card compact-card">
+            <div class="eyebrow danger-eyebrow">Out of Hearts</div>
+            <h2>Game Over</h2>
+            <p class="lead">
+              Your automaton ran out of wind-forged hearts before reaching the summit.
+            </p>
+            <div class="stats-row">
+              <div class="stat-pill">
+                <span class="stat-label">Score</span>
+                <span id="gameover-score" class="stat-value">0</span>
+              </div>
+              <div class="stat-pill">
+                <span class="stat-label">Best</span>
+                <span id="gameover-best" class="stat-value gold">0</span>
               </div>
             </div>
-            <button id="btn-play" class="primary-btn" type="button">Play</button>
+            <div class="overlay-actions">
+              <button id="btn-retry-level" class="primary-btn" type="button">Retry Level</button>
+              <button id="btn-gameover-menu" class="secondary-btn" type="button">Main Menu</button>
+            </div>
           </div>
         </section>
 
         <!-- Victory Overlay -->
         <section id="overlay-win" class="overlay" aria-label="Victory screen">
-          <div class="overlay-card">
+          <div class="overlay-card compact-card">
             <div class="eyebrow">Sanctuary Beacon Lit</div>
             <h2>Summit Reached</h2>
             <p id="win-summary" class="lead">
               You harmonized the grand wind spire and awakened the sanctuary rotor.
             </p>
-            <button id="btn-play-again" class="primary-btn" type="button">Traverse Again</button>
+            <div class="overlay-actions">
+              <button id="btn-play-again" class="primary-btn" type="button">Traverse Again</button>
+            </div>
           </div>
         </section>
       </div>
@@ -114,16 +178,3 @@
   <script defer src="src/highscore.js"></script>
 </body>
 </html>
-
-
-
-
-
-
-
-
-
-
-
-
-

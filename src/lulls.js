@@ -1,18 +1,14 @@
-﻿// Gust lulls: wind drops, a warning shows first, then gears stall for a few seconds
+// Gust lulls: wind drops, a warning shows first, then gears stall for a few seconds
 (function () {
     const gameCanvas = document.querySelector('canvas');
     if (!gameCanvas) return;
 
     const fx = document.createElement('canvas');
     const ctx = fx.getContext('2d');
-    fx.style.cssText = 'position:absolute;pointer-events:none;z-index:13;';
+    fx.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:13;display:none;';
     gameCanvas.parentNode.appendChild(fx);
     function sync() {
-        const r = gameCanvas.getBoundingClientRect();
         fx.width = gameCanvas.width; fx.height = gameCanvas.height;
-        fx.style.left = (r.left + window.scrollX) + 'px';
-        fx.style.top = (r.top + window.scrollY) + 'px';
-        fx.style.width = r.width + 'px'; fx.style.height = r.height + 'px';
     }
     sync(); window.addEventListener('resize', sync);
 
@@ -35,7 +31,8 @@
     window.gustLull = {
         get wind() { return S.wind; },
         get inLull() { return S.phase === 'lull'; },
-        get phase() { return S.phase; }
+        get phase() { return S.phase; },
+        reset() { S.phase = 'blow'; S.t = 0; S.dur = rand(6, 10) * LT().blow; S.wind = 1; S.clock = 0; }
     };
 
     const prevAngle = new Map();
@@ -44,6 +41,17 @@
     let last = performance.now();
     function loop(now) {
         const dt = Math.min(0.05, (now - last) / 1000); last = now;
+
+        if (window.gameState !== 'playing') {
+            if (fx.style.display !== 'none') {
+                ctx.clearRect(0, 0, fx.width, fx.height);
+                fx.style.display = 'none';
+            }
+            requestAnimationFrame(loop);
+            return;
+        }
+        if (fx.style.display !== 'block') fx.style.display = 'block';
+
         S.clock += dt; S.t += dt;
 
         // phase timing and wind target

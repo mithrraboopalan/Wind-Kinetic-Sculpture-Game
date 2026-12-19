@@ -90,6 +90,11 @@ Aeolian.Audio = class SoundEngine {
     });
   }
 
+  playHeartBreak() {
+    this._tone(240, 0.12, "sawtooth", 0.22, 110);
+    setTimeout(() => this._tone(135, 0.18, "triangle", 0.2, 68), 60);
+  }
+
   playVictory() {
     [392, 493.88, 587.33, 783.99].forEach((f, idx) => {
       setTimeout(() => this._tone(f, 0.45, "triangle", 0.18), idx * 105);
