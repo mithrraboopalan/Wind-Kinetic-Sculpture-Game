@@ -107,12 +107,14 @@ Aeolian.WindStream = class WindStream {
 };
 
 Aeolian.WindSystem = class WindSystem {
-  constructor() {
+  constructor(cfg = {}) {
     this.time = 0;
-    this.baseStrength = 0.9;
-    this.strength = 0.9;
+    this.baseStrength = cfg.baseStrength ?? 0.9;
+    this.minStrength = cfg.minStrength ?? 0.42;
+    this.maxStrength = cfg.maxStrength ?? 1.45;
+    this.strength = this.baseStrength;
     this.direction = 1; // +1 rightward breeze
-    this.knots = 14;
+    this.knots = Math.round(6 + this.strength * 14);
     this.motes = [];
 
     for (let i = 0; i < 42; i++) {
@@ -131,11 +133,12 @@ Aeolian.WindSystem = class WindSystem {
     this.time += dt;
     // Smooth rhythmic sky swells: gentle breeze -> brisk gust -> gentle breeze
     const swell =
-      0.85 +
-      0.32 * Math.sin(this.time * 0.42) +
-      0.16 * Math.sin(this.time * 1.15 + 1.2);
-    this.strength = Aeolian.Math.clamp(swell, 0.42, 1.45);
-    this.knots = Math.round(6 + this.strength * 14);
+      this.baseStrength +
+      0.24 * Math.sin(this.time * 0.42) +
+      0.12 * Math.sin(this.time * 1.15 + 1.2);
+    const lullFactor = window.gustLull ? Aeolian.Math.clamp(window.gustLull.wind, 0.08, 1) : 1;
+    this.strength = Aeolian.Math.clamp(swell, this.minStrength, this.maxStrength) * lullFactor;
+    this.knots = Math.round(4 + this.strength * 14);
 
     for (const m of this.motes) {
       m.x += m.speed * this.strength * this.direction * dt;

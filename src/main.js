@@ -36,7 +36,7 @@ window.addEventListener("DOMContentLoaded", () => {
       if (window.levelFlow && typeof window.levelFlow.retryLevel === "function") {
         window.levelFlow.retryLevel();
       }
-      game.restartAll();
+      game.restartCurrentLevel();
     });
   }
 
@@ -54,7 +54,7 @@ window.addEventListener("DOMContentLoaded", () => {
       if (window.levelFlow && typeof window.levelFlow.retryLevel === "function") {
         window.levelFlow.retryLevel();
       }
-      game.restartAll();
+      game.restartCurrentLevel();
     });
   }
 
@@ -87,7 +87,7 @@ window.addEventListener("DOMContentLoaded", () => {
     if (window.levelFlow && typeof window.levelFlow.retryLevel === "function") {
       window.levelFlow.retryLevel();
     }
-    game.restartAll();
+    game.restartCurrentLevel();
   });
 
   ui.muteBtn.addEventListener("click", (e) => {

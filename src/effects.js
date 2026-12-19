@@ -13,7 +13,14 @@
     sync(); window.addEventListener('resize', sync);
 
     const parts = [];
-    let shake = 0, shakeMax = 0;
+    let shake = 0;
+
+    function toScreen(m) {
+        const g = window.__aeolianGame;
+        const camX = g ? g.camX : 0;
+        const camY = g ? g.camY : 0;
+        return { x: (m.x ?? 0) - camX, y: (m.y ?? m.lensY ?? 0) - camY };
+    }
 
     function burst(x, y, n, colors, speed, life, gravity) {
         for (let i = 0; i < n; i++) {
@@ -27,19 +34,24 @@
             });
         }
     }
-    function addShake(amount) { shake = Math.max(shake, amount); shakeMax = Math.max(shakeMax, amount); }
+    function addShake(amount) { shake = Math.max(shake, amount); }
 
     window.addEventListener('gearfrozen', (e) => {
         const m = e.detail && e.detail.mechanism; if (!m) return;
-        burst(m.x, m.y, 36, ['#bff6ff', '#7cf0ff', '#ffffff'], 220, 0.7, 0);
+        const pt = toScreen(m);
+        burst(pt.x, pt.y, 36, ['#bff6ff', '#7cf0ff', '#ffffff'], 220, 0.7, 0);
     });
     window.addEventListener('passengersboarded', (e) => {
         const m = e.detail && e.detail.mechanism; if (!m) return;
-        burst(m.x, m.y, 26, ['#ffd166', '#fff3b0', '#7CFC9A'], 180, 0.9, 120);
+        const pt = toScreen(m);
+        burst(pt.x, pt.y, 26, ['#ffd166', '#fff3b0', '#7CFC9A'], 180, 0.9, 120);
     });
     window.addEventListener('gearmiss', (e) => {
         const m = e.detail && e.detail.mechanism;
-        if (m) burst(m.x, m.y, 24, ['#ff6b6b', '#ff9e9e', '#c0392b'], 200, 0.7, 60);
+        if (m) {
+            const pt = toScreen(m);
+            burst(pt.x, pt.y, 24, ['#ff6b6b', '#ff9e9e', '#c0392b'], 200, 0.7, 60);
+        }
         addShake(10);
     });
     window.addEventListener('playerout', () => {
@@ -74,12 +86,11 @@
         }
         ctx.globalAlpha = 1;
 
-        // screen shake: move every canvas a few pixels, fading out
         if (shake > 0) {
             shake = Math.max(0, shake - dt * 40);
             const dx = (Math.random() * 2 - 1) * shake, dy = (Math.random() * 2 - 1) * shake;
             shakeTargets().forEach(c => { c.style.transform = 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px)'; });
-            if (shake === 0) { shakeMax = 0; shakeTargets().forEach(c => { c.style.transform = ''; }); }
+            if (shake === 0) { shakeTargets().forEach(c => { c.style.transform = ''; }); }
         }
         requestAnimationFrame(loop);
     }

@@ -17,10 +17,11 @@
 
     let score = 0, combo = 0, lives = START_LIVES, over = false;
     let bump = 0;                 // short pulse on the score when it changes
-    const popups = [];
+    const popups = [];            // { x, y, text, life, color, screenSpace }
     const heartAnims = Array.from({ length: START_LIVES }, () => ({ breaking: 0 }));
 
     function mult() { return Math.min(MAX_MULT, 1 + Math.floor(combo / 3)); }
+    function getGame() { return window.__aeolianGame || null; }
 
     function setLives(newLives) {
         const clamped = Math.max(0, Math.min(START_LIVES, newLives));
@@ -28,7 +29,9 @@
             for (let i = clamped; i < lives; i++) {
                 if (heartAnims[i]) heartAnims[i].breaking = BREAK_DUR;
             }
-            popups.push({ x: 156, y: 94, text: '-1 heart', life: 0.95, color: '#ff6b6b' });
+            popups.push({ x: 156, y: 94, text: '-1 heart', life: 0.95, color: '#ff6b6b', screenSpace: true });
+        } else if (clamped > lives) {
+            for (const h of heartAnims) h.breaking = 0;
         }
         lives = clamped;
         over = lives <= 0;
@@ -39,6 +42,14 @@
         get combo() { return combo; },
         get lives() { return lives; },
         get over() { return over; },
+        setScore(val) {
+            score = Math.max(0, Number(val) || 0);
+            combo = 0;
+            popups.length = 0;
+        },
+        setLives(val) {
+            setLives(val);
+        },
         onPlayerOut(newLives) {
             combo = 0;
             setLives(typeof newLives === 'number' ? newLives : lives - 1);
@@ -61,12 +72,26 @@
         score += gained;
         bump = 0.3;
         const m = d.mechanism;
-        if (m) popups.push({ x: m.x, y: m.y - 110, text: '+' + gained + (mult() > 1 ? '  x' + mult() : ''), life: 1.2, color: '#ffd166' });
+        if (m) {
+            popups.push({
+                x: m.x,
+                y: m.y - (m.radius || 60) - 70,
+                text: '+' + gained + (mult() > 1 ? '  x' + mult() : ''),
+                life: 1.2,
+                color: '#ffd166',
+                screenSpace: false
+            });
+        }
     });
 
     window.addEventListener('gearmiss', () => {
         if (over || window.gameState !== 'playing') return;
         combo = 0;
+    });
+
+    window.addEventListener('levelstart', () => {
+        popups.length = 0;
+        bump = 0;
     });
 
     function drawHeartShape(c, cx, cy, size, fillStyle, strokeStyle) {
@@ -99,7 +124,6 @@
         c.save();
         c.globalAlpha = alpha;
 
-        // Left cracked half
         c.save();
         c.translate(cx - spread, cy + progress * 4);
         c.rotate(-tilt);
@@ -109,7 +133,6 @@
         drawHeartShape(c, 0, 0, 17 * shrink, progress < 0.35 ? '#ff5c6c' : '#6b7280', '#9ca3af');
         c.restore();
 
-        // Right cracked half
         c.save();
         c.translate(cx + spread, cy + progress * 4);
         c.rotate(tilt);
@@ -119,7 +142,6 @@
         drawHeartShape(c, 0, 0, 17 * shrink, progress < 0.35 ? '#ff5c6c' : '#6b7280', '#9ca3af');
         c.restore();
 
-        // Brief lightning crack flash across center
         if (progress < 0.55) {
             c.strokeStyle = '#ffffff';
             c.lineWidth = 1.8;
@@ -167,7 +189,8 @@
         ctx.fillText('Combo: ' + combo + '   Multiplier x' + mult(), fx.width / 2, 50);
 
         // lives as hearts, left side under the boarded counter
-        const currentLives = window.__aeolianGame ? window.__aeolianGame.lives : lives;
+        const g = getGame();
+        const currentLives = g ? g.lives : lives;
         if (currentLives !== lives) {
             setLives(currentLives);
         }
@@ -181,7 +204,6 @@
                 const progress = 1 - heartAnims[i].breaking / BREAK_DUR;
                 drawBrokenHeartAnim(ctx, hx, hy, progress);
             } else {
-                // Lost / broken empty heart
                 drawHeartShape(ctx, hx, hy, 16, 'rgba(58, 65, 80, 0.35)', '#5a6578');
                 ctx.save();
                 ctx.strokeStyle = '#6c788a';
@@ -195,14 +217,19 @@
             }
         }
 
+        const camX = g ? g.camX : 0;
+        const camY = g ? g.camY : 0;
+
         // popups
         ctx.textAlign = 'center'; ctx.font = 'bold 16px sans-serif';
         for (let i = popups.length - 1; i >= 0; i--) {
             const p = popups[i]; p.life -= dt;
             if (p.life <= 0) { popups.splice(i, 1); continue; }
+            const sx = p.screenSpace ? p.x : p.x - camX;
+            const sy = p.screenSpace ? p.y : p.y - camY;
             ctx.globalAlpha = Math.min(1, p.life);
             ctx.fillStyle = p.color;
-            ctx.fillText(p.text, p.x, p.y - (1.2 - p.life) * 25);
+            ctx.fillText(p.text, sx, sy - (1.2 - p.life) * 25);
         }
         ctx.globalAlpha = 1;
 

@@ -213,11 +213,16 @@ Aeolian.Gear = class Gear {
     // Safe boarding gaps carved into the gear rim
     this.gapCount = cfg.gapCount ?? 2;
     this.gapHalfAngle = cfg.gapHalfAngle ?? 0.42; // ~48 deg total safe arc per gap
+    this.frozen = false;
   }
 
   update(dt, windStrength) {
+    if (this.frozen) {
+      this.angularVel = 0;
+      return;
+    }
     const power = this.linkedTurbine ? this.linkedTurbine.power : windStrength;
-    const targetVel = this.baseSpeed * this.direction * Aeolian.Math.clamp(power, 0.55, 2.2);
+    const targetVel = this.baseSpeed * this.direction * Aeolian.Math.clamp(power, 0.35, 2.5);
     this.angularVel = Aeolian.Math.lerp(this.angularVel, targetVel, Math.min(1, dt * 5.0));
     this.angle = Aeolian.Math.wrapAngle(this.angle + this.angularVel * dt);
   }
@@ -447,6 +452,14 @@ Aeolian.Gear = class Gear {
       ctx.stroke();
     }
 
+    if (this.frozen) {
+      ctx.strokeStyle = "rgba(124, 240, 255, 0.85)";
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR + 5, 0, Aeolian.Math.TAU);
+      ctx.stroke();
+    }
+
     ctx.restore();
   }
 };
@@ -580,9 +593,14 @@ Aeolian.ShutterDisc = class ShutterDisc {
     this.angularVel = this.baseSpeed * this.direction;
     this.openFactor = 1; // Used by 'iris' mode (0 = shuttered closed, 1 = wide open)
     this.cyclePhase = cfg.cyclePhase || 0;
+    this.frozen = false;
   }
 
   update(dt, windStrength) {
+    if (this.frozen) {
+      this.angularVel = 0;
+      return;
+    }
     const power = this.linkedTurbine ? this.linkedTurbine.power : windStrength;
     const rate = Aeolian.Math.clamp(power, 0.35, 1.9);
     this.angularVel = this.baseSpeed * this.direction * rate;
@@ -876,6 +894,279 @@ Aeolian.Platform = class Platform {
       ctx.beginPath();
       ctx.arc(rx, this.y + 15, 2.2, 0, Aeolian.Math.TAU);
       ctx.fill();
+    }
+    ctx.restore();
+  }
+};
+
+/**
+ * Moving brass foundry platform oscillating smoothly along X and/or Y.
+ */
+Aeolian.MovingPlatform = class MovingPlatform {
+  constructor(cfg) {
+    this.baseX = cfg.x;
+    this.baseY = cfg.y;
+    this.dx = cfg.dx || 0;
+    this.dy = cfg.dy || 0;
+    this.width = cfg.width || 130;
+    this.height = cfg.height || 24;
+    this.speed = cfg.speed || 1.1;
+    this.phase = cfg.phase || 0;
+    this.linkedTurbine = cfg.linkedTurbine || null;
+    this.x = this.baseX;
+    this.y = this.baseY;
+    this.vx = 0;
+    this.vy = 0;
+  }
+
+  update(dt, windStrength) {
+    const prevX = this.x;
+    const prevY = this.y;
+    const power = this.linkedTurbine ? this.linkedTurbine.power : windStrength;
+    this.phase += dt * this.speed * Aeolian.Math.clamp(power, 0.4, 1.8);
+    const t = 0.5 - 0.5 * Math.cos(this.phase);
+    this.x = this.baseX + this.dx * t;
+    this.y = this.baseY + this.dy * t;
+    if (dt > 0) {
+      this.vx = (this.x - prevX) / dt;
+      this.vy = (this.y - prevY) / dt;
+    }
+  }
+
+  draw(ctx) {
+    ctx.save();
+    // Subtle track rail behind platform
+    ctx.strokeStyle = "rgba(94, 234, 212, 0.22)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(this.baseX + this.width * 0.5, this.baseY + this.height * 0.5);
+    ctx.lineTo(this.baseX + this.dx + this.width * 0.5, this.baseY + this.dy + this.height * 0.5);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = "#2b3949";
+    ctx.strokeStyle = "#5eead4";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(this.x, this.y, this.width, this.height, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f2cf7e";
+    ctx.fillRect(this.x + 6, this.y + 3, this.width - 12, 3);
+    ctx.restore();
+  }
+};
+
+/**
+ * Foundry hazard (arc coil or steam vent) that triggers a heart loss on contact.
+ */
+Aeolian.Hazard = class Hazard {
+  constructor(cfg) {
+    this.x = cfg.x;
+    this.y = cfg.y;
+    this.width = cfg.width || 44;
+    this.height = cfg.height || 26;
+    this.kind = cfg.kind || "coil"; // 'coil' | 'steam'
+    this.phase = cfg.phase || 0;
+  }
+
+  update(dt) {
+    this.phase += dt * 4.5;
+  }
+
+  draw(ctx) {
+    ctx.save();
+    const pulse = 0.65 + 0.35 * Math.sin(this.phase * 2);
+
+    // Brass danger base
+    ctx.fillStyle = "#3a1d24";
+    ctx.strokeStyle = "#ff6b6b";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(this.x, this.y + this.height - 10, this.width, 10, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing red/amber hazard spikes or arc
+    ctx.fillStyle = `rgba(255, 107, 107, ${pulse.toFixed(2)})`;
+    const count = Math.max(3, Math.floor(this.width / 12));
+    const step = this.width / count;
+    for (let i = 0; i < count; i++) {
+      const sx = this.x + i * step;
+      ctx.beginPath();
+      ctx.moveTo(sx + 2, this.y + this.height - 10);
+      ctx.lineTo(sx + step * 0.5, this.y + (i % 2 === 0 ? 0 : 4));
+      ctx.lineTo(sx + step - 2, this.y + this.height - 10);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Subtle warning aura
+    ctx.strokeStyle = `rgba(255, 160, 120, ${(0.35 * pulse).toFixed(2)})`;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(this.x + 1, this.y + 1, this.width - 2, this.height - 2);
+    ctx.restore();
+  }
+};
+
+/**
+ * Stroboscope shutter-lamp tower that links to one or more gears for precision freezing.
+ */
+Aeolian.Stroboscope = class Stroboscope {
+  constructor(cfg) {
+    this.x = cfg.x;
+    this.y = cfg.y; // ground Y where pedestal sits
+    this.lensY = this.y - 54;
+    this.linkedGears = cfg.linkedGears || [];
+    this.angle = cfg.angle || 0;
+    this.pulseAlpha = 0;
+  }
+
+  triggerPulse() {
+    this.pulseAlpha = 1;
+  }
+
+  update(dt, windStrength) {
+    this.angle = Aeolian.Math.wrapAngle(this.angle + dt * (1.8 + windStrength * 1.2));
+    if (this.pulseAlpha > 0) {
+      this.pulseAlpha = Math.max(0, this.pulseAlpha - dt * 2.4);
+    }
+  }
+
+  draw(ctx) {
+    ctx.save();
+
+    // Subtle beam guides toward linked gears
+    for (const g of this.linkedGears) {
+      ctx.strokeStyle =
+        this.pulseAlpha > 0
+          ? `rgba(124, 240, 255, ${(0.25 + this.pulseAlpha * 0.6).toFixed(2)})`
+          : "rgba(94, 234, 212, 0.14)";
+      ctx.lineWidth = this.pulseAlpha > 0 ? 3 : 1.2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(this.x, this.lensY);
+      ctx.lineTo(g.x, g.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Pedestal tripod
+    ctx.strokeStyle = "#8f611b";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(this.x - 14, this.y);
+    ctx.lineTo(this.x, this.lensY + 6);
+    ctx.lineTo(this.x + 14, this.y);
+    ctx.stroke();
+
+    // Strobe housing
+    ctx.translate(this.x, this.lensY);
+    ctx.fillStyle = "#1e2c3b";
+    ctx.strokeStyle = "#e2b254";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, 17, 0, Aeolian.Math.TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    // Rotating shutter aperture disc
+    ctx.save();
+    ctx.rotate(this.angle);
+    ctx.strokeStyle = "#5eead4";
+    ctx.lineWidth = 2.2;
+    for (let i = 0; i < 4; i++) {
+      ctx.rotate(Math.PI * 0.5);
+      ctx.beginPath();
+      ctx.moveTo(5, 0);
+      ctx.lineTo(13, 0);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Center lens
+    ctx.fillStyle = this.pulseAlpha > 0 ? "#ffffff" : "#7cf0ff";
+    ctx.beginPath();
+    ctx.arc(0, 0, 6, 0, Aeolian.Math.TAU);
+    ctx.fill();
+
+    if (this.pulseAlpha > 0) {
+      ctx.strokeStyle = `rgba(255, 246, 176, ${this.pulseAlpha.toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, 18 + (1 - this.pulseAlpha) * 28, 0, Aeolian.Math.TAU);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+};
+
+/**
+ * Waiting passenger dock placed along platforms/conveyors near gear mechanisms.
+ */
+Aeolian.PassengerDock = class PassengerDock {
+  constructor(cfg) {
+    this.x = cfg.x;
+    this.y = cfg.y;
+    this.maxCount = cfg.count || 3;
+    this.count = this.maxCount;
+    this.replenishTimer = 0;
+    this.replenishInterval = cfg.replenishInterval || 7.5;
+    this.phase = Math.random() * Aeolian.Math.TAU;
+  }
+
+  takeUpTo(n) {
+    const taken = Math.min(n, this.count);
+    this.count -= taken;
+    return taken;
+  }
+
+  update(dt) {
+    this.phase += dt * 3.2;
+    if (this.count < this.maxCount) {
+      this.replenishTimer += dt;
+      if (this.replenishTimer >= this.replenishInterval) {
+        this.replenishTimer = 0;
+        this.count++;
+      }
+    } else {
+      this.replenishTimer = 0;
+    }
+  }
+
+  draw(ctx) {
+    ctx.save();
+    // Small brass boarding deck plate
+    ctx.fillStyle = "#263342";
+    ctx.strokeStyle = "#d9a441";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(this.x - 28, this.y - 6, 56, 6, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Waiting passengers
+    for (let i = 0; i < this.count; i++) {
+      const px = this.x - 16 + i * 16;
+      const py = this.y - 12 + Math.sin(this.phase + i * 0.9) * 1.5;
+
+      // Body cloak
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.roundRect(px - 4.5, py - 5, 9, 10, 3);
+      ctx.fill();
+
+      // Brass helmet head
+      ctx.fillStyle = "#ffd166";
+      ctx.strokeStyle = "#7a541b";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(px, py - 9, 4.5, 0, Aeolian.Math.TAU);
+      ctx.fill();
+      ctx.stroke();
     }
     ctx.restore();
   }

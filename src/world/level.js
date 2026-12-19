@@ -1,41 +1,70 @@
 window.Aeolian = window.Aeolian || {};
 
 /**
- * Main Game Scene: "The Aeolian Foundry"
- * Connects wind turbines, spinning gears, conveyors, shutter discs, wind streams,
- * lifts, checkpoints, resonance orbs, and the Sanctuary Beacon.
+ * Data-driven Scene Builder & Runtime for any Aeolian Foundry level config.
  */
 Aeolian.Level = class Level {
-  constructor() {
-    this.width = 4500;
-    this.height = 1050;
-    this.spawn = { x: 95, y: 615 };
-    this.activeCheckpoint = { x: 95, y: 615 };
+  constructor(cfg = null) {
+    const config = cfg || (Aeolian.LEVELS && Aeolian.LEVELS[0]);
+    if (!config) {
+      throw new Error("Aeolian.Level requires a level config from Aeolian.LEVELS");
+    }
+
+    this.config = config;
+    this.id = config.id;
+    this.name = config.name;
+    this.subtitle = config.subtitle || "";
+    this.difficulty = config.difficulty || "Easy";
+    this.tuning = Object.assign(
+      {
+        gearSpeedMult: 1,
+        gapHalfAngle: 0.42,
+        flashCooldown: 0.75,
+        freezeDuration: 1.5,
+        freezeTolerance: 0.45,
+        beltSpeed: 1,
+        lullEnabled: false
+      },
+      config.tuning || {}
+    );
+
+    this.width = config.width || 4800;
+    this.height = config.height || 1050;
+    this.spawn = { x: config.spawn.x, y: config.spawn.y };
+    this.activeCheckpoint = { x: config.spawn.x, y: config.spawn.y };
+
+    this.requiredOrbs = config.requiredOrbs ?? config.orbs.length;
+    this.requiredBoarded = config.requiredBoarded ?? 12;
 
     this.platforms = [];
     this.gears = [];
     this.conveyors = [];
     this.shutters = [];
+    this.movingPlatforms = [];
     this.turbines = [];
     this.windStreams = [];
     this.lifts = [];
     this.belts = [];
+    this.hazards = [];
+    this.stroboscopes = [];
+    this.passengerDocks = [];
     this.orbs = [];
     this.checkpoints = [];
     this.signs = [];
-    this.beacon = { x: 4280, y: 258, radius: 34, activated: false };
+    this.beacon = {
+      x: config.beacon.x,
+      y: config.beacon.y,
+      radius: 34,
+      activated: false
+    };
 
-    this.sectors = [
-      { maxX: 1180, name: "Lower Gears" },
-      { maxX: 2350, name: "Conveyor Span" },
-      { maxX: 3380, name: "Shutter Spire" },
-      { maxX: 5000, name: "Sanctuary Summit" }
-    ];
+    this.sectors = config.sectors || [{ maxX: this.width, name: this.name }];
+    this.lockNoticeTimer = 0;
 
-    this._buildScene();
+    this._buildScene(config);
   }
 
-  _buildScene() {
+  _buildScene(cfg) {
     const {
       Platform,
       Gear,
@@ -43,264 +72,127 @@ Aeolian.Level = class Level {
       ShutterDisc,
       WindTurbine,
       WindLift,
-      DriveBelt
+      DriveBelt,
+      MovingPlatform,
+      Hazard,
+      Stroboscope,
+      PassengerDock,
+      WindStream
     } = Aeolian;
-    const WindStream = Aeolian.WindStream;
 
-    // =========================================================================
-    // SECTOR 1: LOWER GEARS (x: 0 .. 1180)
-    // =========================================================================
-    this.platforms.push(
-      new Platform({ x: 30, y: 690, width: 320, height: 48 }),
-      new Platform({ x: 870, y: 650, width: 220, height: 36 })
-    );
+    for (const p of cfg.platforms || []) {
+      this.platforms.push(new Platform(p));
+    }
 
-    const turbine1 = new WindTurbine({ x: 255, y: 545, radius: 74, mastHeight: 145 });
-    this.turbines.push(turbine1);
+    for (const t of cfg.turbines || []) {
+      this.turbines.push(new WindTurbine(t));
+    }
 
-    // Background decorative meshed gear train
-    this.gears.push(
-      new Gear({ x: 255, y: 660, radius: 52, style: "slate", solid: false, direction: 1, baseSpeed: 1.45, linkedTurbine: turbine1 }),
-      new Gear({ x: 525, y: 740, radius: 56, style: "slate", solid: false, direction: 1, baseSpeed: 1.65 })
-    );
+    const gearMult = this.tuning.gearSpeedMult ?? 1;
+    const defaultGapHalf = this.tuning.gapHalfAngle ?? 0.42;
+    for (const g of cfg.gears || []) {
+      const turbine = typeof g.turbineIndex === "number" ? this.turbines[g.turbineIndex] : null;
+      this.gears.push(
+        new Gear({
+          ...g,
+          baseSpeed: (g.baseSpeed ?? 1.4) * gearMult,
+          gapHalfAngle: g.gapHalfAngle ?? defaultGapHalf,
+          linkedTurbine: turbine || null
+        })
+      );
+    }
 
-    // Rideable spinning gears bridging the first chasm
-    const g1 = new Gear({
-      x: 445,
-      y: 695,
-      radius: 82,
-      style: "brass",
-      direction: 1,
-      baseSpeed: 1.5,
-      angle: 0.4,
-      linkedTurbine: turbine1
-    });
-    const g2 = new Gear({
-      x: 618,
-      y: 675,
-      radius: 72,
-      style: "copper",
-      direction: -1,
-      baseSpeed: 1.72,
-      angle: 1.55,
-      linkedTurbine: turbine1
-    });
-    const g3 = new Gear({
-      x: 780,
-      y: 662,
-      radius: 66,
-      style: "brass",
-      direction: 1,
-      baseSpeed: 1.88,
-      angle: 2.3,
-      linkedTurbine: turbine1
-    });
-    this.gears.push(g1, g2, g3);
-    this.belts.push(new DriveBelt(turbine1, g1, 12, 16));
+    for (const c of cfg.conveyors || []) {
+      const turbine = typeof c.turbineIndex === "number" ? this.turbines[c.turbineIndex] : null;
+      const conv = new ConveyorBelt({
+        ...c,
+        linkedTurbine: turbine || null
+      });
+      conv.reversible = c.reversible !== false;
+      this.conveyors.push(conv);
+    }
 
-    // =========================================================================
-    // SECTOR 2: CONVEYOR SPAN & ROTARY SHUTTER WHEEL (x: 1180 .. 2350)
-    // =========================================================================
-    const turbine2 = new WindTurbine({ x: 1360, y: 470, radius: 82, mastHeight: 175 });
-    this.turbines.push(turbine2);
+    for (const s of cfg.shutters || []) {
+      const turbine = typeof s.turbineIndex === "number" ? this.turbines[s.turbineIndex] : null;
+      this.shutters.push(
+        new ShutterDisc({
+          ...s,
+          linkedTurbine: turbine || null
+        })
+      );
+    }
 
-    const conv1 = new ConveyorBelt({
-      x: 1125,
-      y: 635,
-      width: 260,
-      height: 26,
-      baseSpeed: 120,
-      direction: 1,
-      linkedTurbine: turbine2
-    });
-    const conv2 = new ConveyorBelt({
-      x: 1440,
-      y: 580,
-      width: 250,
-      height: 26,
-      baseSpeed: 110,
-      direction: -1,
-      linkedTurbine: turbine2
-    });
-    this.conveyors.push(conv1, conv2);
-    this.belts.push(
-      new DriveBelt(turbine2, { x: conv1.x + 130, y: conv1.y + 13 }, 12, 10),
-      new DriveBelt(turbine2, { x: conv2.x + 125, y: conv2.y + 13 }, 12, 10)
-    );
+    for (const mp of cfg.movingPlatforms || []) {
+      const turbine = typeof mp.turbineIndex === "number" ? this.turbines[mp.turbineIndex] : null;
+      this.movingPlatforms.push(
+        new MovingPlatform({
+          ...mp,
+          linkedTurbine: turbine || null
+        })
+      );
+    }
 
-    // Rotary Shutter Wheel Disc (alternating solid louvred blades & open windows)
-    const wheel1 = new ShutterDisc({
-      x: 1820,
-      y: 605,
-      radius: 92,
-      mode: "wheel",
-      sectors: 6,
-      baseSpeed: 0.58,
-      direction: 1,
-      linkedTurbine: turbine2
-    });
-    this.shutters.push(wheel1);
+    for (const l of cfg.lifts || []) {
+      const turbine = typeof l.turbineIndex === "number" ? this.turbines[l.turbineIndex] : null;
+      this.lifts.push(
+        new WindLift({
+          ...l,
+          linkedTurbine: turbine || null
+        })
+      );
+    }
 
-    this.platforms.push(new Platform({ x: 2010, y: 565, width: 250, height: 36 }));
+    for (const w of cfg.windStreams || []) {
+      const turbine = typeof w.turbineIndex === "number" ? this.turbines[w.turbineIndex] : null;
+      const shutter = typeof w.shutterIndex === "number" ? this.shutters[w.shutterIndex] : null;
+      this.windStreams.push(
+        new WindStream({
+          ...w,
+          linkedTurbine: turbine || null,
+          linkedShutter: shutter || null
+        })
+      );
+    }
 
-    // =========================================================================
-    // SECTOR 3: SHUTTER SPIRE & WIND UPDRAFTS (x: 2350 .. 3380)
-    // =========================================================================
-    const turbine3 = new WindTurbine({ x: 2450, y: 390, radius: 78, mastHeight: 165 });
-    this.turbines.push(turbine3);
+    for (const h of cfg.hazards || []) {
+      this.hazards.push(new Hazard(h));
+    }
 
-    // Iris Shutter Disc gating a vertical Wind Updraft!
-    const iris1 = new ShutterDisc({
-      x: 2450,
-      y: 555,
-      radius: 92,
-      mode: "iris",
-      baseSpeed: 0.7,
-      linkedTurbine: turbine3,
-      cyclePhase: 0.6
-    });
-    this.shutters.push(iris1);
+    for (const st of cfg.stroboscopes || []) {
+      const linkedGears = (st.linkedGearIndices || [])
+        .map((idx) => this.gears[idx])
+        .filter(Boolean);
+      this.stroboscopes.push(new Stroboscope({ x: st.x, y: st.y, linkedGears }));
+    }
 
-    const updraft1 = new WindStream({
-      x: 2378,
-      y: 235,
-      width: 144,
-      height: 315,
-      dirX: 0,
-      dirY: -1,
-      force: 1120,
-      linkedShutter: iris1,
-      linkedTurbine: turbine3
-    });
-    this.windStreams.push(updraft1);
+    for (const d of cfg.passengerDocks || []) {
+      this.passengerDocks.push(new PassengerDock(d));
+    }
 
-    // Upper balcony after updraft
-    this.platforms.push(new Platform({ x: 2610, y: 355, width: 230, height: 34 }));
+    // Visual drive belts linking turbines to their nearest solid gear
+    for (const t of this.turbines) {
+      let bestGear = null;
+      let bestDist = Infinity;
+      for (const g of this.gears) {
+        if (!g.solid) continue;
+        const d = Aeolian.Math.distSq(t.x, t.y, g.x, g.y);
+        if (d < bestDist && d < 360 * 360) {
+          bestDist = d;
+          bestGear = g;
+        }
+      }
+      if (bestGear) {
+        this.belts.push(new DriveBelt(t, bestGear, 12, 16));
+      }
+    }
 
-    // Lower safety conveyor leading to Wind Lift if player misses updraft
-    this.conveyors.push(
-      new ConveyorBelt({
-        x: 2590,
-        y: 610,
-        width: 220,
-        height: 24,
-        baseSpeed: 105,
-        direction: 1,
-        linkedTurbine: turbine3
-      })
-    );
+    this.checkpoints = (cfg.checkpoints || []).map((cp) => ({
+      x: cp.x,
+      y: cp.y,
+      reached: false
+    }));
 
-    // Vertical counterweighted Wind Lift
-    this.lifts.push(
-      new WindLift({
-        x: 2880,
-        minY: 325,
-        maxY: 590,
-        width: 116,
-        speed: 0.85,
-        linkedTurbine: turbine3
-      })
-    );
-
-    // Second Rotary Shutter Wheel
-    const wheel2 = new ShutterDisc({
-      x: 3135,
-      y: 410,
-      radius: 88,
-      mode: "wheel",
-      sectors: 6,
-      baseSpeed: 0.64,
-      direction: -1,
-      linkedTurbine: turbine3
-    });
-    this.shutters.push(wheel2);
-
-    this.platforms.push(new Platform({ x: 3270, y: 395, width: 210, height: 36 }));
-
-    // =========================================================================
-    // SECTOR 4: SANCTUARY SUMMIT (x: 3380 .. 4500)
-    // =========================================================================
-    const turbine4 = new WindTurbine({ x: 3768, y: 215, radius: 86, mastHeight: 195 });
-    this.turbines.push(turbine4);
-
-    // Crosswind stream + tailwind conveyor
-    this.windStreams.push(
-      new WindStream({
-        x: 3500,
-        y: 245,
-        width: 280,
-        height: 150,
-        dirX: 1,
-        dirY: -0.28,
-        force: 520,
-        linkedTurbine: turbine4
-      })
-    );
-
-    this.gears.push(
-      new Gear({
-        x: 3610,
-        y: 435,
-        radius: 76,
-        style: "copper",
-        direction: 1,
-        baseSpeed: 1.68,
-        angle: 0.8,
-        linkedTurbine: turbine4
-      }),
-      new Gear({
-        x: 3768,
-        y: 410,
-        radius: 68,
-        style: "brass",
-        direction: -1,
-        baseSpeed: 1.92,
-        angle: 1.9,
-        linkedTurbine: turbine4
-      })
-    );
-
-    this.conveyors.push(
-      new ConveyorBelt({
-        x: 3890,
-        y: 380,
-        width: 210,
-        height: 26,
-        baseSpeed: 135,
-        direction: 1,
-        linkedTurbine: turbine4
-      })
-    );
-
-    // Sanctuary summit terrace
-    this.platforms.push(new Platform({ x: 4145, y: 345, width: 290, height: 46 }));
-
-    // Background decorative gears around summit
-    this.gears.push(
-      new Gear({ x: 4280, y: 295, radius: 64, style: "slate", solid: false, direction: 1, baseSpeed: 1.45, linkedTurbine: turbine4 }),
-      new Gear({ x: 4210, y: 315, radius: 38, style: "copper", solid: false, direction: -1, baseSpeed: 1.9, linkedTurbine: turbine4 })
-    );
-
-    // =========================================================================
-    // CHECKPOINTS, RESONANCE ORBS & DIEGETIC SIGNPOSTS
-    // =========================================================================
-    this.checkpoints.push(
-      { x: 960, y: 650, reached: false },
-      { x: 2110, y: 565, reached: false },
-      { x: 3340, y: 395, reached: false }
-    );
-
-    const orbCoords = [
-      [445, 570],
-      [780, 545],
-      [1275, 575],
-      [1820, 465],
-      [2450, 270],
-      [2938, 275],
-      [3610, 315],
-      [4005, 315]
-    ];
-    this.orbs = orbCoords.map(([x, y], idx) => ({
+    this.orbs = (cfg.orbs || []).map(([x, y], idx) => ({
       x,
       y,
       r: 12,
@@ -308,11 +200,7 @@ Aeolian.Level = class Level {
       phase: idx * 0.8
     }));
 
-    this.signs = [
-      { x: 185, y: 690, text: "Board gears at green gaps" },
-      { x: 1200, y: 635, text: "Press E to surge turbines" },
-      { x: 2330, y: 565, text: "Hold Space in updrafts" }
-    ];
+    this.signs = (cfg.signs || []).map((s) => ({ ...s }));
   }
 
   getSectorName(playerX) {
@@ -322,14 +210,38 @@ Aeolian.Level = class Level {
     return this.sectors[this.sectors.length - 1].name;
   }
 
-  update(dt, wind, player, audio) {
-    for (const t of this.turbines) t.update(dt, wind.strength);
+  reverseConveyors() {
+    for (const c of this.conveyors) {
+      if (c.reversible) {
+        c.direction *= -1;
+      }
+    }
+  }
+
+  isSummitUnlocked(orbsCollected, boardedCount) {
+    return orbsCollected >= this.requiredOrbs && boardedCount >= this.requiredBoarded;
+  }
+
+  updateAmbient(dt, windStrength) {
+    for (const t of this.turbines) t.update(dt, windStrength);
     for (const b of this.belts) b.update(dt);
-    for (const g of this.gears) g.update(dt, wind.strength);
-    for (const c of this.conveyors) c.update(dt, wind.strength);
-    for (const s of this.shutters) s.update(dt, wind.strength);
-    for (const l of this.lifts) l.update(dt, wind.strength);
-    for (const w of this.windStreams) w.update(dt, wind.strength);
+    for (const g of this.gears) g.update(dt, windStrength);
+    for (const c of this.conveyors) c.update(dt, windStrength);
+    for (const s of this.shutters) s.update(dt, windStrength);
+    for (const mp of this.movingPlatforms) mp.update(dt, windStrength);
+    for (const l of this.lifts) l.update(dt, windStrength);
+    for (const w of this.windStreams) w.update(dt, windStrength);
+    for (const st of this.stroboscopes) st.update(dt, windStrength);
+    for (const h of this.hazards) h.update(dt);
+    for (const d of this.passengerDocks) d.update(dt);
+  }
+
+  update(dt, wind, player, audio) {
+    this.updateAmbient(dt, wind.strength);
+
+    if (this.lockNoticeTimer > 0) {
+      this.lockNoticeTimer = Math.max(0, this.lockNoticeTimer - dt);
+    }
 
     // Checkpoints
     for (const cp of this.checkpoints) {
@@ -356,20 +268,40 @@ Aeolian.Level = class Level {
       }
     }
 
-    // Sanctuary Beacon goal check
-    if (
-      !this.beacon.activated &&
-      Aeolian.Math.distSq(player.centerX, player.y + 20, this.beacon.x, this.beacon.y) < 56 * 56
-    ) {
-      this.beacon.activated = true;
-      audio.playVictory();
-      return { won: true, orbs: collectedCount, totalOrbs: this.orbs.length };
+    const boardedCount = window.boarding ? window.boarding.count : 0;
+    const unlocked = this.isSummitUnlocked(collectedCount, boardedCount);
+    const dxBeacon = Math.abs(player.centerX - this.beacon.x);
+    const nearBeaconVert = player.bottom >= this.beacon.y - 45 && player.y <= this.beacon.y + 100;
+
+    if (dxBeacon < 130 && nearBeaconVert && !unlocked) {
+      this.lockNoticeTimer = 2.0;
     }
 
-    return { won: false, orbs: collectedCount, totalOrbs: this.orbs.length };
+    // Sanctuary Beacon goal check: ONLY completes when orbs & boarded targets are BOTH met
+    if (!this.beacon.activated && unlocked && dxBeacon < 54 && nearBeaconVert) {
+      this.beacon.activated = true;
+      audio.playVictory();
+      return {
+        won: true,
+        orbs: collectedCount,
+        totalOrbs: this.requiredOrbs,
+        boarded: boardedCount,
+        requiredBoarded: this.requiredBoarded,
+        unlocked: true
+      };
+    }
+
+    return {
+      won: false,
+      orbs: collectedCount,
+      totalOrbs: this.requiredOrbs,
+      boarded: boardedCount,
+      requiredBoarded: this.requiredBoarded,
+      unlocked
+    };
   }
 
-  draw(ctx, time) {
+  draw(ctx, time, boardedCount = 0) {
     // Power belts & wind streams behind main structures
     for (const b of this.belts) b.draw(ctx);
     for (const w of this.windStreams) w.draw(ctx, time);
@@ -380,14 +312,18 @@ Aeolian.Level = class Level {
     }
     for (const t of this.turbines) t.draw(ctx);
 
-    // Solid gears, shutters, lifts, conveyors, platforms
+    // Solid gears, shutters, lifts, moving platforms, conveyors, platforms
     for (const g of this.gears) {
       if (g.solid) g.draw(ctx);
     }
     for (const s of this.shutters) s.draw(ctx);
     for (const l of this.lifts) l.draw(ctx);
+    for (const mp of this.movingPlatforms) mp.draw(ctx);
     for (const c of this.conveyors) c.draw(ctx);
     for (const p of this.platforms) p.draw(ctx);
+    for (const h of this.hazards) h.draw(ctx);
+    for (const st of this.stroboscopes) st.draw(ctx);
+    for (const d of this.passengerDocks) d.draw(ctx);
 
     // Brass signposts
     this._drawSigns(ctx);
@@ -402,8 +338,10 @@ Aeolian.Level = class Level {
       if (!o.collected) this._drawOrb(ctx, o);
     }
 
-    // Grand Sanctuary Beacon
-    this._drawBeacon(ctx, time);
+    // Grand Sanctuary Beacon (locked/unlocked state)
+    const collectedCount = this.orbs.reduce((acc, o) => acc + (o.collected ? 1 : 0), 0);
+    const unlocked = this.isSummitUnlocked(collectedCount, boardedCount);
+    this._drawBeacon(ctx, time, unlocked, collectedCount, boardedCount);
   }
 
   _drawSigns(ctx) {
@@ -419,7 +357,7 @@ Aeolian.Level = class Level {
       ctx.lineTo(s.x, s.y - 36);
       ctx.stroke();
 
-      ctx.fillStyle = "rgba(24, 34, 46, 0.88)";
+      ctx.fillStyle = "rgba(24, 34, 46, 0.9)";
       ctx.strokeStyle = "#d9a441";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -487,53 +425,101 @@ Aeolian.Level = class Level {
     ctx.restore();
   }
 
-  _drawBeacon(ctx, time) {
+  _drawBeacon(ctx, time, unlocked, collectedCount, boardedCount) {
     const b = this.beacon;
     ctx.save();
 
     // Pedestal arch
     ctx.fillStyle = "#364556";
-    ctx.strokeStyle = "#e2b254";
+    ctx.strokeStyle = unlocked ? "#5eead4" : "#e2b254";
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.roundRect(b.x - 24, b.y + 34, 48, 53, 6);
     ctx.fill();
     ctx.stroke();
 
-    // Rotating sanctuary wind-rose rings
-    const glowR = b.activated ? 92 : 66;
-    const glow = ctx.createRadialGradient(b.x, b.y, 8, b.x, b.y, glowR);
-    glow.addColorStop(0, "rgba(94, 234, 212, 0.85)");
-    glow.addColorStop(0.5, "rgba(242, 207, 126, 0.25)");
-    glow.addColorStop(1, "rgba(94, 234, 212, 0)");
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(b.x, b.y, glowR, 0, Aeolian.Math.TAU);
-    ctx.fill();
-
-    ctx.translate(b.x, b.y);
-    ctx.rotate(time * (b.activated ? 2.4 : 0.9));
-    ctx.strokeStyle = "#f2cf7e";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, 0, b.radius, 0, Aeolian.Math.TAU);
-    ctx.stroke();
-
-    for (let i = 0; i < 4; i++) {
-      ctx.rotate(Math.PI * 0.5);
-      ctx.fillStyle = "#5eead4";
+    if (unlocked) {
+      // Unlocked radiant beacon
+      const glowR = b.activated ? 92 : 70;
+      const glow = ctx.createRadialGradient(b.x, b.y, 8, b.x, b.y, glowR);
+      glow.addColorStop(0, "rgba(94, 234, 212, 0.88)");
+      glow.addColorStop(0.5, "rgba(242, 207, 126, 0.3)");
+      glow.addColorStop(1, "rgba(94, 234, 212, 0)");
+      ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.moveTo(0, -6);
-      ctx.lineTo(b.radius + 10, 0);
-      ctx.lineTo(0, 6);
-      ctx.closePath();
+      ctx.arc(b.x, b.y, glowR, 0, Aeolian.Math.TAU);
       ctx.fill();
+
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(time * (b.activated ? 2.4 : 1.1));
+      ctx.strokeStyle = "#f2cf7e";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, b.radius, 0, Aeolian.Math.TAU);
+      ctx.stroke();
+
+      for (let i = 0; i < 4; i++) {
+        ctx.rotate(Math.PI * 0.5);
+        ctx.fillStyle = "#5eead4";
+        ctx.beginPath();
+        ctx.moveTo(0, -6);
+        ctx.lineTo(b.radius + 10, 0);
+        ctx.lineTo(0, 6);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Aeolian.Math.TAU);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.font = '700 12px "Segoe UI", sans-serif';
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#7CFC9A";
+      ctx.fillText("SUMMIT UNLOCKED", b.x, b.y - 52);
+    } else {
+      // Locked summit barrier
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.strokeStyle = "rgba(255, 107, 107, 0.72)";
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, b.radius + 8, 0, Aeolian.Math.TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = "#7b8ba0";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, b.radius, 0, Aeolian.Math.TAU);
+      ctx.stroke();
+
+      // Padlock emblem
+      ctx.strokeStyle = "#ffd166";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, -4, 7, Math.PI, 0);
+      ctx.stroke();
+      ctx.fillStyle = "#d9a441";
+      ctx.beginPath();
+      ctx.roundRect(-9, -3, 18, 14, 3);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.font = '700 12px "Segoe UI", sans-serif';
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ffd166";
+      ctx.fillText(
+        `LOCKED (${collectedCount}/${this.requiredOrbs} Orbs • ${boardedCount}/${this.requiredBoarded} Boarded)`,
+        b.x,
+        b.y - 52
+      );
     }
 
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(0, 0, 10, 0, Aeolian.Math.TAU);
-    ctx.fill();
     ctx.restore();
   }
 };

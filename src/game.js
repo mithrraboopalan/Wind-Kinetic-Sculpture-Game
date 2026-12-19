@@ -22,6 +22,9 @@ Aeolian.Game = class Game {
     this.isDead = false;
     this.outCooldown = 0;
 
+    this.currentLevel = 1;
+    this.levelStartScore = 0;
+
     this.lastTime = 0;
     this.rafId = null;
 
@@ -30,7 +33,7 @@ Aeolian.Game = class Game {
     this.respawnFlash = 0;
     this.damageFlash = 0;
 
-    this.resetWorld({ resetLives: true });
+    this.loadLevel(1, { resetScore: true, resetLives: true, emitStart: false });
   }
 
   get state() {
@@ -46,12 +49,44 @@ Aeolian.Game = class Game {
     this.state = value;
   }
 
-  resetWorld({ resetLives = true } = {}) {
-    this.wind = new Aeolian.WindSystem();
-    this.level = new Aeolian.Level();
+  get totalLevels() {
+    return Aeolian.LEVELS ? Aeolian.LEVELS.length : 5;
+  }
+
+  loadLevel(levelNum, { resetScore = false, restoreStartScore = false, resetLives = true, emitStart = true } = {}) {
+    const levels = Aeolian.LEVELS || [];
+    const idx = Aeolian.Math.clamp((levelNum || 1) - 1, 0, Math.max(0, levels.length - 1));
+    const cfg = levels[idx];
+    this.currentLevel = cfg ? cfg.id : 1;
+
+    if (resetScore) {
+      this.levelStartScore = 0;
+      if (window.scoring && typeof window.scoring.reset === "function") {
+        window.scoring.reset();
+      }
+    } else if (restoreStartScore) {
+      if (window.scoring && typeof window.scoring.setScore === "function") {
+        window.scoring.setScore(this.levelStartScore);
+      }
+    } else {
+      this.levelStartScore = window.scoring ? window.scoring.score : 0;
+    }
+
+    this.wind = new Aeolian.WindSystem(cfg ? cfg.windConfig : {});
+    this.level = new Aeolian.Level(cfg);
     this.player = new Aeolian.Player(this.level.spawn.x, this.level.spawn.y);
-    this.camX = 0;
-    this.camY = 120;
+
+    this.camX = Aeolian.Math.clamp(
+      this.player.centerX - this.viewW * 0.36,
+      0,
+      Math.max(0, this.level.width - this.viewW)
+    );
+    this.camY = Aeolian.Math.clamp(
+      this.player.y - this.viewH * 0.56,
+      0,
+      Math.max(0, this.level.height - this.viewH)
+    );
+
     this.respawnFlash = 0;
     this.damageFlash = 0;
     this.isDead = false;
@@ -59,27 +94,49 @@ Aeolian.Game = class Game {
 
     if (resetLives) {
       this.lives = this.maxLives;
-      if (window.scoring && typeof window.scoring.reset === "function") {
-        window.scoring.reset();
-      }
-      if (window.boarding && typeof window.boarding.reset === "function") {
-        window.boarding.reset();
-      }
-      if (window.activationCounter && typeof window.activationCounter.reset === "function") {
-        window.activationCounter.reset();
-      }
-      if (window.gustLull && typeof window.gustLull.reset === "function") {
-        window.gustLull.reset();
+      if (window.scoring && typeof window.scoring.setLives === "function") {
+        window.scoring.setLives(this.maxLives);
       }
     }
 
-    this._syncHud(0, this.level.orbs.length);
+    if (window.boarding && typeof window.boarding.reset === "function") {
+      window.boarding.reset();
+    }
+    if (window.flashSystem && typeof window.flashSystem.reset === "function") {
+      window.flashSystem.reset();
+    }
+    if (window.freezeSystem && typeof window.freezeSystem.reset === "function") {
+      window.freezeSystem.reset();
+    }
+    if (window.activationCounter && typeof window.activationCounter.reset === "function") {
+      window.activationCounter.reset();
+    }
+    if (window.gustLull && typeof window.gustLull.reset === "function") {
+      window.gustLull.reset();
+    }
+
+    this._syncHud(0, this.level.requiredOrbs);
+
+    if (emitStart) {
+      window.dispatchEvent(
+        new CustomEvent("levelstart", {
+          detail: {
+            level: this.currentLevel,
+            name: this.level.name,
+            difficulty: this.level.difficulty,
+            requiredOrbs: this.level.requiredOrbs,
+            requiredBoarded: this.level.requiredBoarded
+          }
+        })
+      );
+    }
   }
 
   startPlay() {
     this.audio.unlock();
+    const wasMenu = this.state === "menu";
     if (this.state === "levelComplete" || this.state === "gameOver") {
-      this.resetWorld({ resetLives: true });
+      this.loadLevel(1, { resetScore: true, resetLives: true, emitStart: true });
     }
     this.state = "playing";
     this.ui.playBtn.textContent = "Resume";
@@ -87,6 +144,19 @@ Aeolian.Game = class Game {
     this.ui.winOverlay.classList.remove("visible");
     if (this.ui.gameOverOverlay) {
       this.ui.gameOverOverlay.classList.remove("visible");
+    }
+    if (wasMenu) {
+      window.dispatchEvent(
+        new CustomEvent("levelstart", {
+          detail: {
+            level: this.currentLevel,
+            name: this.level.name,
+            difficulty: this.level.difficulty,
+            requiredOrbs: this.level.requiredOrbs,
+            requiredBoarded: this.level.requiredBoarded
+          }
+        })
+      );
     }
     this.canvas.focus();
   }
@@ -97,7 +167,7 @@ Aeolian.Game = class Game {
       this.ui.playBtn.textContent = "Resume";
     } else {
       if (this.state === "levelComplete" || this.state === "gameOver") {
-        this.resetWorld({ resetLives: true });
+        this.loadLevel(1, { resetScore: true, resetLives: true, emitStart: false });
       }
       this.state = "menu";
       this.ui.playBtn.textContent = "Start Game";
@@ -110,7 +180,7 @@ Aeolian.Game = class Game {
   }
 
   goToMainMenu() {
-    this.resetWorld({ resetLives: true });
+    this.loadLevel(1, { resetScore: true, resetLives: true, emitStart: false });
     this.state = "menu";
     this.ui.playBtn.textContent = "Start Game";
     this.ui.winOverlay.classList.remove("visible");
@@ -120,9 +190,49 @@ Aeolian.Game = class Game {
     this.ui.startOverlay.classList.add("visible");
   }
 
+  restartCurrentLevel() {
+    this.audio.unlock();
+    this.loadLevel(this.currentLevel, {
+      resetScore: false,
+      restoreStartScore: true,
+      resetLives: true,
+      emitStart: true
+    });
+    this.state = "playing";
+    this.ui.playBtn.textContent = "Resume";
+    this.ui.startOverlay.classList.remove("visible");
+    this.ui.winOverlay.classList.remove("visible");
+    if (this.ui.gameOverOverlay) {
+      this.ui.gameOverOverlay.classList.remove("visible");
+    }
+    this.canvas.focus();
+  }
+
   restartAll() {
     this.audio.unlock();
-    this.resetWorld({ resetLives: true });
+    this.loadLevel(1, { resetScore: true, resetLives: true, emitStart: true });
+    this.state = "playing";
+    this.ui.playBtn.textContent = "Resume";
+    this.ui.startOverlay.classList.remove("visible");
+    this.ui.winOverlay.classList.remove("visible");
+    if (this.ui.gameOverOverlay) {
+      this.ui.gameOverOverlay.classList.remove("visible");
+    }
+    this.canvas.focus();
+  }
+
+  nextLevel() {
+    this.audio.unlock();
+    if (this.currentLevel >= this.totalLevels) {
+      this.restartAll();
+      return;
+    }
+    this.loadLevel(this.currentLevel + 1, {
+      resetScore: false,
+      restoreStartScore: false,
+      resetLives: true,
+      emitStart: true
+    });
     this.state = "playing";
     this.ui.playBtn.textContent = "Resume";
     this.ui.startOverlay.classList.remove("visible");
@@ -231,16 +341,9 @@ Aeolian.Game = class Game {
     }
 
     if (this.state !== "playing") {
-      // Keep background wind & kinetic sculptures gently animated on the title menu
       if (this.state === "menu") {
         this.wind.update(dt, this.viewW, this.viewH);
-        for (const t of this.level.turbines) t.update(dt, this.wind.strength);
-        for (const b of this.level.belts) b.update(dt);
-        for (const g of this.level.gears) g.update(dt, this.wind.strength);
-        for (const c of this.level.conveyors) c.update(dt, this.wind.strength);
-        for (const s of this.level.shutters) s.update(dt, this.wind.strength);
-        for (const l of this.level.lifts) l.update(dt, this.wind.strength);
-        for (const w of this.level.windStreams) w.update(dt, this.wind.strength);
+        this.level.updateAmbient(dt, this.wind.strength);
       }
       return;
     }
@@ -258,35 +361,50 @@ Aeolian.Game = class Game {
     // Fixed sub-steps for crisp collision stability
     const subSteps = 2;
     const subDt = dt / subSteps;
-    let levelResult = { won: false, orbs: 0, totalOrbs: this.level.orbs.length };
+    let levelResult = {
+      won: false,
+      orbs: 0,
+      totalOrbs: this.level.requiredOrbs,
+      boarded: 0,
+      requiredBoarded: this.level.requiredBoarded
+    };
+    let won = false;
     for (let i = 0; i < subSteps; i++) {
       this.player.update(subDt, this.input, this.level, this.wind, this.audio);
       levelResult = this.level.update(subDt, this.wind, this.player, this.audio);
+      if (levelResult.won) {
+        won = true;
+        break;
+      }
     }
+    levelResult.won = won;
 
     // Check "out" conditions: pit fall, crushed, hazard, or carried off-screen
-    if (this.player.y > 880 || this.player.y > this.level.height - 30) {
+    if (
+      this.player.y > 880 ||
+      this.player.y > this.level.height - 30 ||
+      this.player.y > this.camY + this.viewH + 140
+    ) {
       this.handlePlayerOut("fall");
     } else if (this.player.crushed && this.player.invulnTimer <= 0) {
       this.handlePlayerOut("crushed");
     } else if (
       this.player.invulnTimer <= 0 &&
-      (this.player.x + this.player.width < this.camX - 40 ||
-        this.player.x > this.camX + this.viewW + 40)
+      (this.player.x < -20 || this.player.x + this.player.width > this.level.width + 20)
     ) {
       this.handlePlayerOut("offscreen");
     } else if (this.level.hazards && this.player.invulnTimer <= 0) {
       for (const h of this.level.hazards) {
         if (
           Aeolian.Math.aabbOverlap(
-            this.player.x,
-            this.player.y,
-            this.player.width,
-            this.player.height,
-            h.x,
-            h.y,
-            h.width,
-            h.height
+            this.player.x + 4,
+            this.player.y + 4,
+            this.player.width - 8,
+            this.player.height - 6,
+            h.x + 4,
+            h.y + 4,
+            h.width - 8,
+            h.height - 4
           )
         ) {
           this.handlePlayerOut("hazard");
@@ -299,12 +417,12 @@ Aeolian.Game = class Game {
     const targetCamX = Aeolian.Math.clamp(
       this.player.centerX - this.viewW * 0.36 + this.player.facing * 55,
       0,
-      this.level.width - this.viewW
+      Math.max(0, this.level.width - this.viewW)
     );
     const targetCamY = Aeolian.Math.clamp(
       this.player.y - this.viewH * 0.56,
       0,
-      this.level.height - this.viewH
+      Math.max(0, this.level.height - this.viewH)
     );
 
     const camLerp = Math.min(1, dt * 6.5);
@@ -315,8 +433,25 @@ Aeolian.Game = class Game {
 
     if (levelResult.won) {
       this.state = "levelComplete";
-      this.ui.winSummary.textContent = `You harmonized the Grand Sanctuary Beacon with ${levelResult.orbs} of ${levelResult.totalOrbs} Resonance Orbs collected.`;
-      this.ui.winOverlay.classList.add("visible");
+      const score = window.scoring ? window.scoring.score : 0;
+      if (window.highScore && typeof window.highScore.check === "function") {
+        window.highScore.check();
+      }
+      window.dispatchEvent(
+        new CustomEvent("levelcomplete", {
+          detail: {
+            level: this.currentLevel,
+            totalLevels: this.totalLevels,
+            name: this.level.name,
+            difficulty: this.level.difficulty,
+            score,
+            orbs: levelResult.orbs,
+            totalOrbs: levelResult.totalOrbs,
+            boarded: levelResult.boarded,
+            requiredBoarded: levelResult.requiredBoarded
+          }
+        })
+      );
     }
   }
 
@@ -339,15 +474,19 @@ Aeolian.Game = class Game {
     this.wind.drawAmbientParticles(ctx, this.camX, this.camY, this.viewW, this.viewH);
 
     // 3. World-space Scene & Player
+    const boardedCount = window.boarding ? window.boarding.count : 0;
     ctx.save();
     ctx.translate(-Math.round(this.camX), -Math.round(this.camY));
-    this.level.draw(ctx, this.wind.time);
+    this.level.draw(ctx, this.wind.time, boardedCount);
     this.player.draw(ctx);
     ctx.restore();
 
-    // 4. Diegetic Canvas Wind-Vane Compass (only while playing)
+    // 4. Diegetic Canvas Wind-Vane Compass & Lock Notice (only while playing)
     if (this.state === "playing") {
       this._drawWindVane(ctx);
+      if (this.level.lockNoticeTimer > 0) {
+        this._drawLockNotice(ctx, boardedCount);
+      }
     }
 
     // 5. Soft cyan respawn flash
@@ -361,6 +500,38 @@ Aeolian.Game = class Game {
       ctx.fillStyle = `rgba(239, 68, 68, ${(this.damageFlash * 0.45).toFixed(3)})`;
       ctx.fillRect(0, 0, this.viewW, this.viewH);
     }
+  }
+
+  _drawLockNotice(ctx, boardedCount) {
+    const orbs = this.level.orbs.reduce((acc, o) => acc + (o.collected ? 1 : 0), 0);
+    const msg = `Collect ${this.level.requiredOrbs} orbs and board ${this.level.requiredBoarded} passengers to unlock the summit`;
+    const sub = `Progress: Orbs ${orbs}/${this.level.requiredOrbs}  •  Boarded ${boardedCount}/${this.level.requiredBoarded}`;
+
+    ctx.save();
+    const alpha = Math.min(1, this.level.lockNoticeTimer);
+    ctx.globalAlpha = alpha;
+    const boxW = 660;
+    const boxH = 56;
+    const bx = (this.viewW - boxW) * 0.5;
+    const by = 112;
+
+    ctx.fillStyle = "rgba(12, 19, 30, 0.9)";
+    ctx.strokeStyle = "#ffd166";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, boxW, boxH, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.font = '700 15px "Segoe UI", sans-serif';
+    ctx.fillStyle = "#ffd166";
+    ctx.fillText(msg, this.viewW * 0.5, by + 24);
+
+    ctx.font = '600 13px "Segoe UI", sans-serif';
+    ctx.fillStyle = "#d6dfea";
+    ctx.fillText(sub, this.viewW * 0.5, by + 44);
+    ctx.restore();
   }
 
   _drawWindVane(ctx) {

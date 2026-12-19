@@ -246,10 +246,17 @@ Aeolian.Player = class Player {
       }
     }
 
-    // 3. Wind Lifts
+    // 3. Wind Lifts & Moving Platforms
     for (const lift of level.lifts) {
       if (this.x + this.width > lift.x + 2 && this.x < lift.x + lift.width - 2) {
         considerFloor(lift.y, 0, lift, 22);
+      }
+    }
+    if (level.movingPlatforms) {
+      for (const mp of level.movingPlatforms) {
+        if (this.x + this.width > mp.x + 2 && this.x < mp.x + mp.width - 2) {
+          considerFloor(mp.y, mp.vx, mp, 22);
+        }
       }
     }
 
